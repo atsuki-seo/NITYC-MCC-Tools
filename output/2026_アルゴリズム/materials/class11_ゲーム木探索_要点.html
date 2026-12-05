@@ -77,6 +77,12 @@
   各節は、要は（リバーシで言うと）→ 解説ページの図を動かす例 → 用語での言い方、の順に並ぶ。節の番号は解説ページと同じである。
 </p>
 
+<p>
+  図の<strong>点数</strong>は、その局面が黒にとってどれだけ良いかを表す数である。
+  いちばん簡単なのは石の差（黒の石数 − 白の石数）で、§1 の図はこれを使う。
+  §4 では、石の差に角などのマスの位置も加えて点数を付ける。
+</p>
+
 <details class="toc" open>
   <summary>目次</summary>
   <ol>
@@ -84,8 +90,7 @@
     <li><a href="#s2">1 手先を読むごとに局面が何倍にも増える</a></li>
     <li><a href="#s3">黒は一番いい手、白は黒に一番いやな手を打つ</a></li>
     <li><a href="#s4">読みを止めた先で角を取られることもある</a></li>
-    <li><a href="#s5">悪い返しが 1 つ見つかれば、その手は見切る</a></li>
-    <li><a href="#s6">弱い CPU から順に作って確かめる</a></li>
+    <li><a href="#s5">悪い返しが 1 つ見つかれば、その手は候補から外す</a></li>
   </ol>
 </details>
 
@@ -132,15 +137,15 @@
   <p class="yoha"><span class="label">要は</span>黒の番では黒にとって一番いい手、白の番では黒にとって一番いやな手が打たれると考えて、先の局面から順に点数を決めていく。白が許してくれない高得点は当てにしない。</p>
   <div class="xp">
     <div class="xp-row">
-      <button type="button" class="xp-btn" id="s3-next">1 段持ち上げる</button>
+      <button type="button" class="xp-btn" id="s3-next">次へ</button>
       <button type="button" class="xp-btn" id="s3-reset">最初から</button>
     </div>
     <figure>
-      <svg id="s3-svg" viewBox="0 0 580 230" role="img" aria-label="図3-1の木。黒の手A・B・Cの後に白の返しが3通りずつあり、評価値は手Aの下が3・12・8、手Bの下が2・4・6、手Cの下が14・5・2"></svg>
+      <svg id="s3-svg" viewBox="0 0 580 230" role="img" aria-label="図3-1の木。黒の手A・B・Cの後に白の返しが3通りずつあり、黒から見た点数は手Aの下が3・12・8、手Bの下が2・4・6、手Cの下が14・5・2"></svg>
     </figure>
     <p class="xp-status" id="s3-status" aria-live="polite"></p>
   </div>
-  <p class="key"><span class="label">用語で言うと</span>葉の評価値を根へ持ち上げる。相手の手番では最小値、自分の手番では最大値をとり、根の値を与えた手を選ぶ（ミニマックス法）。</p>
+  <p class="key"><span class="label">用語で言うと</span>葉の評価値から順に、相手の手番の節点では子の最小値、自分の手番の節点では子の最大値をとって根の値を求め、その値を与えた手を選ぶ（ミニマックス法）。</p>
   <p class="more"><a href="class11_ゲーム木探索.html#s3">解説ページ §3・図 3-1</a></p>
 </section>
 
@@ -164,42 +169,25 @@
 
 <!-- ============ 5 ============ -->
 <section id="s5">
-  <h2><span class="num">5</span>悪い返しが 1 つ見つかれば、その手は見切る</h2>
-  <p class="yoha"><span class="label">要は</span>黒の手 B を調べていて、白に「A より悪くなる返し」が 1 つ見つかったら、B はもう候補から外れる。白のほかの返しは調べなくても、選ぶ手は変わらない。白の強い返しから先に調べるほど、早く見切れる。</p>
+  <h2><span class="num">5</span>悪い返しが 1 つ見つかれば、その手は候補から外す</h2>
+  <p class="yoha"><span class="label">要は</span>黒の手 B を調べていて、白に「A より悪くなる返し」が 1 つ見つかったら、B はもう候補から外れる。白のほかの返しは調べなくても、選ぶ手は変わらない。白の強い返しから先に調べるほど、早く外せる。</p>
   <div class="xp">
     <div class="xp-row" role="group" aria-label="手 C の下の白の返しの順序">
       <button type="button" class="xp-btn" data-s5="fig51" aria-pressed="true">図 5-1 の順</button>
       <button type="button" class="xp-btn" data-s5="fig53" aria-pressed="false">C の下を 2・5・14 の順（図 5-3）</button>
     </div>
     <div class="xp-row" style="margin-top:0.45rem">
-      <button type="button" class="xp-btn" id="s5-next">次の葉へ</button>
+      <button type="button" class="xp-btn" id="s5-next">次へ</button>
       <button type="button" class="xp-btn" id="s5-all">最後まで</button>
       <button type="button" class="xp-btn" id="s5-reset">最初から</button>
     </div>
     <figure>
-      <svg id="s5-svg" viewBox="0 0 580 230" role="img" aria-label="図3-1と同じ木を左から αβ法で調べる様子。破線の葉は調べずに済んだ白の返し"></svg>
+      <svg id="s5-svg" viewBox="0 0 580 230" role="img" aria-label="図3-1と同じ木を左から αβ法で調べる様子。破線は調べずに済んだ白の返し"></svg>
     </figure>
     <p class="xp-status" id="s5-status" aria-live="polite"></p>
   </div>
   <p class="key"><span class="label">用語で言うと</span>根の値に影響しないと分かった枝は調べない（αβ法）。選ぶ手と根の値はミニマックス法と同じで、評価する葉の数だけが減る。減る量は調べる順序で変わる。</p>
   <p class="more"><a href="class11_ゲーム木探索.html#s5">解説ページ §5・図 5-1〜5-3</a></p>
-</section>
-
-<!-- ============ 6 ============ -->
-<section id="s6">
-  <h2><span class="num">6</span>弱い CPU から順に作って確かめる</h2>
-  <p class="yoha"><span class="label">要は</span>いきなり強い CPU は作らない。でたらめに打つ CPU から始めて、1 手だけ読む、何手か読む、見切りを入れる、と 1 段ずつ強くする。強くするたびに、正しく打てているかをコードで確かめる。</p>
-  <div class="xp">
-    <ol class="stages">
-      <li>打てる場所からでたらめに選ぶ — 打てる場所の判定、石を返す処理、パスと終局が正しいか</li>
-      <li>1 手先の局面を点数で比べる（§1 の CPU） — 点数がいつも黒の立場で計算されているか</li>
-      <li>何手か先まで読む（§3） — 手番の交代とパス、小さな局面で手計算と一致するか</li>
-      <li>見切りを入れる（§5） — 多くの局面で 3 と同じ値を返し、調べる局面が減っているか</li>
-      <li>点数の付け方・読む深さ・調べる順序を改良する（§4） — 改良前の CPU と多数回対戦した勝率、1 手あたりの時間</li>
-    </ol>
-  </div>
-  <p class="key"><span class="label">用語で言うと</span>リバーシの CPU は、盤面・合法手の判定・探索・評価関数の組合せである。単純な CPU から段階的に作り、各段階の正しさを検証用のコードで確かめる。パスは、盤面を変えずに手番だけを渡した局面を唯一の子とし、最大と最小は深さではなくその局面の手番で決める。</p>
-  <p class="more"><a href="class11_ゲーム木探索.html#s6">解説ページ §6・表 6-2</a>　<a href="class12-13_リバーシプログラム開発.html">第 12〜13 回 リバーシプログラム開発</a></p>
 </section>
 
 <footer class="doc-foot">
@@ -455,7 +443,7 @@ const Logic = (() => {
     return pos;
   }
   const rowY = [24, 104, 184];
-  const ROWS = [[24, "黒の番：最大"], [104, "白の番：最小"], [184, "黒から見た評価値"]];
+  const ROWS = [[24, "黒の番：大きい方"], [104, "白の番：小さい方"], [184, "黒から見た点数"]];
 
   // ---------------------------------------------------------------- §3
   const s3 = { step: 0, root: L.buildTree(L.FIG31) };
@@ -478,8 +466,8 @@ const Logic = (() => {
     }
     draw($("s3-svg"), ROWS, edges, nodes);
     $("s3-status").textContent = [
-      "黒の手 A・B・C の後に、白の返しが 3 通りずつある。一番下は、そこまで進んだ局面の黒から見た評価値である。",
-      `白は黒の評価値が一番小さくなる返しを打つ。だから A は ${L.minimax(t.children[0])}、B は ${L.minimax(t.children[1])}、C は ${L.minimax(t.children[2])}。C の先の 14 は、白が許さないので当てにならない。`,
+      "黒の手 A・B・C の後に、白の返しが 3 通りずつある。一番下は、そこまで進んだ局面の黒から見た点数である。",
+      `白は黒の点数が一番小さくなる返しを打つ。だから A は ${L.minimax(t.children[0])}、B は ${L.minimax(t.children[1])}、C は ${L.minimax(t.children[2])}。C の先の 14 は、白が許さないので当てにならない。`,
       `黒はその中で一番大きい手を打つ。黒の点数は ${L.minimax(t)} で、手 ${bestA.name} を打つ。`,
     ][k];
     $("s3-next").disabled = k >= 2;
@@ -557,15 +545,15 @@ const Logic = (() => {
     const nodes = {}, edges = [];
     const label = (n) => {
       const d = done[n.id];
-      if (!d) return n.depth === 0 ? "根" : n.name;
-      const mark = d.b === "lower" ? "≥" : d.b === "upper" ? "≤" : "";
-      return (n.depth === 0 ? "" : n.name + "：") + mark + d.v;
+      if (!d) return n.depth === 0 ? "現局面" : n.name;
+      const words = d.b === "lower" ? " 以上" : d.b === "upper" ? " 以下" : "";
+      return (n.depth === 0 ? "" : n.name + "：") + d.v + words;
     };
     (function walk(n) {
       const isLast = last && (last.id === n.id) && !finished;
       const pr = pruned.has(n.id);
       nodes[n.id] = {
-        x: pos[n.id], y: rowY[n.depth], w: n.leaf ? 38 : 56, dash: pr,
+        x: pos[n.id], y: rowY[n.depth], w: n.leaf ? 38 : 88, dash: pr,
         cls: isLast || (finished && n.depth === 0) ? "svg-hl" : done[n.id] ? "svg-cell" : "svg-cell-plain",
         text: n.leaf ? String(n.value) : label(n),
         textCls: done[n.id] ? "svg-text" : n.leaf ? "svg-faint" : "svg-small",
@@ -575,16 +563,16 @@ const Logic = (() => {
     draw($("s5-svg"), ROWS, edges, nodes);
 
     let msg;
-    if (s5.step === 0) msg = "黒の手 A から順に、白の返しを左から 1 つずつ調べる。「次の葉へ」で進める。";
+    if (s5.step === 0) msg = "黒の手 A から順に、白の返しを左から 1 つずつ調べる。「次へ」で進める。";
     else if (last.t === "cut" || applied.slice(s5.stops[s5.step - 1]).some((e) => e.t === "cut")) {
       const c = applied.slice(s5.stops[s5.step - 1]).find((e) => e.t === "cut");
       const n = (function find(x) { if (x.id === c.id) return x; for (const k of x.children) { const r = find(k); if (r) return r; } })(t);
-      msg = `白に ${c.best} になる返しがあるので、${n.name} は ${c.best} 以下と決まり、A の ${fmt(c.alpha)} に届かない。${n.name} は見切り、白の残り ${c.pruned.length} 通りの返しは調べない。`;
+      msg = `白に ${c.best} になる返しがあるので、${n.name} は ${c.best} 以下と決まり、A の ${fmt(c.alpha)} に届かない。${n.name} は候補から外し、白の残り ${c.pruned.length} 通りの返しは調べない。`;
     } else {
       const leaf = applied.slice(s5.stops[s5.step - 1]).find((e) => e.t === "leaf");
-      msg = `白の返しの後の局面を評価すると ${leaf.value}（${leaves} 局面目）。`;
+      msg = `白の返しの後の局面を評価すると ${leaf.value}（${leaves} つ目）。`;
       const ex = applied.slice(s5.stops[s5.step - 1]).filter((e) => e.t === "exit" && e.parent === t.id);
-      if (ex.length && !finished) msg += `${nodes[ex[0].id].text.split("：")[0]} は ${fmt(alphaRoot)} に決まり、黒は少なくとも ${fmt(alphaRoot)} を確保した。`;
+      if (ex.length && !finished) msg += `${nodes[ex[0].id].text.split("：")[0]} は ${fmt(alphaRoot)} に決まった。黒は少なくとも ${fmt(alphaRoot)} は取れると分かった。`;
     }
     if (finished && s5.step > 0) msg += "　";
     if (finished) msg += `黒は A を打ち、点数は ${done[t.id].v}。全部調べた場合（§3）と同じ答えを、9 局面中 ${leaves} 局面の評価で出した。`;
