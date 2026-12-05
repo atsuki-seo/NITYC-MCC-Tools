@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<!--
+  Companion page for class11_ゲーム木探索.html.
+
+  Purpose: for each section of the parent page, give the point as a one-line "要は" in reversi
+  terms (black = our CPU, white = the opponent) that the teacher can say aloud, then let the
+  reader move the parent page's own example, then state the point in the parent's terms.
+  Every value comes from a figure or table of the parent page, or from table 5-2 of the
+  weeks 12-13 page (node counts from the initial position); the logic script checks them
+  (open the page with #check).
+
+  Not in the parent page: the reversi wording of the examples. Figure 4-2 collapses the plies
+  between the root and depth 3 into a dotted edge, as the parent figure does.
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="parent-material" content="class11_ゲーム木探索.html">
+<title>ゲーム木探索 — リバーシで言うと | アルゴリズム</title>
+<link rel="icon" href="assets/kousho.svg">
+<link rel="stylesheet" href="assets/material.css">
+<style>
+:root { --c-board: #3b7f56; --c-board-line: #2c6343; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --c-board: #2b5f40; --c-board-line: #1d4630; } }
+:root[data-theme="dark"] { --c-board: #2b5f40; --c-board-line: #1d4630; }
+
+.yoha { margin: 0.8rem 0; padding: 0.6rem 0.9rem; border-left: 5px solid var(--c-warn); background: var(--c-warn-soft); font-size: 1rem; line-height: 1.7; }
+.yoha .label { display: block; font-size: 0.75rem; font-weight: bold; color: var(--c-warn); }
+.key { margin: 0.8rem 0 0.3rem; padding: 0.4rem 0.8rem; border-left: 3px solid var(--c-accent); font-size: 0.85rem; }
+.key .label { font-weight: bold; color: var(--c-accent); margin-right: 0.4em; }
+.xp { margin: 0.9rem 0; padding: 0.7rem 0.9rem; border: 1px solid var(--c-line); border-radius: 8px; background: var(--c-surface); }
+.xp-row { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; }
+.xp-btn { font: inherit; font-size: 0.8rem; min-height: 2.2rem; padding: 0.2rem 0.8rem; border: 1px solid var(--c-accent); border-radius: 6px; background: var(--c-surface); color: var(--c-text); cursor: pointer; }
+.xp-btn[aria-pressed="true"] { background: var(--c-accent); color: var(--c-surface); }
+.xp-btn:disabled { opacity: 0.4; cursor: default; }
+.xp figure { margin: 0.5rem 0 0; overflow-x: auto; }
+/* On phones the figures scroll sideways instead of shrinking below legible size. */
+.xp figure svg { min-width: 520px; }
+.xp-status { margin: 0.5rem 0 0; padding: 0.45rem 0.7rem; border-radius: 6px; background: var(--c-code-bg); font-size: 0.85rem; line-height: 1.6; min-height: 2.2em; }
+.xp label { font-size: 0.8rem; display: inline-flex; align-items: center; gap: 0.4rem; }
+.xp input[type="range"] { width: 9rem; }
+.big { font-size: 1.1rem; font-weight: bold; font-variant-numeric: tabular-nums; }
+.more { font-size: 0.8rem; text-align: right; margin: 0.3rem 0 0; }
+.svg-faint { fill: var(--c-muted); font-size: 13px; font-family: inherit; text-anchor: middle; }
+.svg-dash { stroke-dasharray: 6 4; }
+.stages { margin: 0.4rem 0 0; padding-left: 1.4rem; font-size: 0.85rem; }
+.stages li { margin: 0.25rem 0; }
+.s2-wrap { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
+.mini { display: grid; grid-template-columns: 0.8rem repeat(8, 1fr); width: min(100%, 11rem); font-size: 0.6rem; }
+.mini .coord { display: flex; align-items: center; justify-content: center; color: var(--c-muted); }
+.mini .sq { aspect-ratio: 1; background: var(--c-board); border: 1px solid var(--c-board-line); display: flex; align-items: center; justify-content: center; }
+.mini .stone { width: 78%; height: 78%; border-radius: 50%; }
+.mini .stone.b { background: #1b1b1a; border: 1px solid #555; }
+.mini .stone.w { background: #f6f6f2; border: 1px solid #888; }
+.mini .dot { width: 34%; height: 34%; border-radius: 50%; border: 2px solid #f0c040; }
+.s2-nums { flex: 1 1 14rem; font-size: 0.85rem; }
+.s2-nums p { margin: 0.2rem 0; }
+.check-table { font-size: 0.75rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc-head">
+  <p class="eyebrow"><img class="crest" src="assets/kousho.svg" alt="" aria-hidden="true">弓削商船高等専門学校 情報工学科 3年 後期<br>
+  アルゴリズム</p>
+  <h1>ゲーム木探索 — リバーシで言うと</h1>
+  <p class="doc-meta">担当: 瀬尾 敦生 ／ 2026年度</p>
+</header>
+
+<div id="check-result"></div>
+
+<p>
+  「<a href="class11_ゲーム木探索.html">ゲーム木探索（ミニマックス法）・リバーシプログラム導入</a>」の各節を、
+  リバーシに置き換えて「要は」の一言にまとめた。黒を自分（CPU）、白を相手とする。
+  各節は、要は（リバーシで言うと）→ 解説ページの図を動かす例 → 用語での言い方、の順に並ぶ。節の番号は解説ページと同じである。
+</p>
+
+<details class="toc" open>
+  <summary>目次</summary>
+  <ol>
+    <li><a href="#s1">たくさん返す手が良い手とは限らない</a></li>
+    <li><a href="#s2">1 手先を読むごとに局面が何倍にも増える</a></li>
+    <li><a href="#s3">黒は一番いい手、白は黒に一番いやな手を打つ</a></li>
+    <li><a href="#s4">読みを止めた先で角を取られることもある</a></li>
+    <li><a href="#s5">悪い返しが 1 つ見つかれば、その手は見切る</a></li>
+    <li><a href="#s6">弱い CPU から順に作って確かめる</a></li>
+  </ol>
+</details>
+
+<!-- ============ 1 ============ -->
+<section id="s1">
+  <h2><span class="num">1</span>たくさん返す手が良い手とは限らない</h2>
+  <p class="yoha"><span class="label">要は</span>たくさん返せる手に飛びつくと、次に白に角を取られることがある。黒の手は、白が一番いやな返しをしてきた後の石の差で比べる。</p>
+  <div class="xp">
+    <div class="xp-row" role="group" aria-label="比べ方">
+      <button type="button" class="xp-btn" data-s1="now" aria-pressed="true">黒が打った直後で比べる</button>
+      <button type="button" class="xp-btn" data-s1="reply" aria-pressed="false">白の返しまで見る</button>
+    </div>
+    <figure>
+      <svg id="s1-svg" viewBox="0 0 580 222" role="img" aria-label="図1-1の木。黒の手Aは打った直後の石差+6、手Bは+2。白が返した後は、手Aが−10と+4、手Bが+1と+3"></svg>
+    </figure>
+    <p class="xp-status" id="s1-status" aria-live="polite"></p>
+  </div>
+  <p class="key"><span class="label">用語で言うと</span>手の価値は相手の応手の後で決まる。相手は自分に最も都合の悪い手を選ぶと仮定し、各手の最悪の結果どうしを比べる。これを先へ繰り返すのがゲーム木探索である。</p>
+  <p class="more"><a href="class11_ゲーム木探索.html#s1">解説ページ §1・図 1-1</a></p>
+</section>
+
+<!-- ============ 2 ============ -->
+<section id="s2">
+  <h2><span class="num">2</span>1 手先を読むごとに局面が何倍にも増える</h2>
+  <p class="yoha"><span class="label">要は</span>最初の局面で黒が打てるのは 4 か所。白の返しまで数えると 12 通り、7 手先では 5 万通りを超える。序盤でも 1 手ごとに数倍、打てる場所が十前後ある中盤では約 10 倍ずつ増えるので、終局まで全部は読めない。</p>
+  <div class="xp">
+    <div class="s2-wrap">
+      <div class="mini" id="s2-board" role="img" aria-label="リバーシの初期局面。黒が打てる4か所に印がある"></div>
+      <div class="s2-nums">
+        <label>何手先まで <input type="range" id="s2-n" min="1" max="7" value="2"> <span id="s2-nv" class="big"></span> 手</label>
+        <p id="s2-real"></p>
+        <p id="s2-est"></p>
+      </div>
+    </div>
+    <p class="xp-status" id="s2-status" aria-live="polite"></p>
+  </div>
+  <p class="key"><span class="label">用語で言うと</span>局面を節点、手を枝とする木がゲーム木である。分岐数 <var>b</var>・深さ <var>d</var> の葉は <var>b</var><sup><var>d</var></sup> 個になり、深さに対して指数関数的に増える。</p>
+  <p class="more"><a href="class11_ゲーム木探索.html#s2">解説ページ §2</a>　<a href="class11_ゲーム木探索.html#s4">§4・表 4-1</a>　<a href="class12-13_リバーシプログラム開発.html">第 12〜13 回 表 5-2</a></p>
+</section>
+
+<!-- ============ 3 ============ -->
+<section id="s3">
+  <h2><span class="num">3</span>黒は一番いい手、白は黒に一番いやな手を打つ</h2>
+  <p class="yoha"><span class="label">要は</span>黒の番では黒にとって一番いい手、白の番では黒にとって一番いやな手が打たれると考えて、先の局面から順に点数を決めていく。白が許してくれない高得点は当てにしない。</p>
+  <div class="xp">
+    <div class="xp-row">
+      <button type="button" class="xp-btn" id="s3-next">1 段持ち上げる</button>
+      <button type="button" class="xp-btn" id="s3-reset">最初から</button>
+    </div>
+    <figure>
+      <svg id="s3-svg" viewBox="0 0 580 230" role="img" aria-label="図3-1の木。黒の手A・B・Cの後に白の返しが3通りずつあり、評価値は手Aの下が3・12・8、手Bの下が2・4・6、手Cの下が14・5・2"></svg>
+    </figure>
+    <p class="xp-status" id="s3-status" aria-live="polite"></p>
+  </div>
+  <p class="key"><span class="label">用語で言うと</span>葉の評価値を根へ持ち上げる。相手の手番では最小値、自分の手番では最大値をとり、根の値を与えた手を選ぶ（ミニマックス法）。</p>
+  <p class="more"><a href="class11_ゲーム木探索.html#s3">解説ページ §3・図 3-1</a></p>
+</section>
+
+<!-- ============ 4 ============ -->
+<section id="s4">
+  <h2><span class="num">4</span>読みを止めた先で角を取られることもある</h2>
+  <p class="yoha"><span class="label">要は</span>全部は読めないので、何手か先で読むのを止めて、その局面に点数を付けるしかない。3 手先で石を多く持っていても、その次に角を取られるなら悪い局面である。だから点数の付け方に「角を持っているか」「角の隣に打っていないか」を入れる。</p>
+  <div class="xp">
+    <div class="xp-row" role="group" aria-label="読む範囲">
+      <button type="button" class="xp-btn" data-s4="cut" aria-pressed="true">3 手先で止める</button>
+      <button type="button" class="xp-btn" data-s4="beyond" aria-pressed="false">止めた 1 手先も見る</button>
+    </div>
+    <figure>
+      <svg id="s4-svg" viewBox="0 0 580 290" role="img" aria-label="図4-2の進行。3手先の局面で黒の手Aは+8、手Bは+3。その1手先では手Aの進行で白が角を取り−20、手Bは+5"></svg>
+    </figure>
+    <p class="xp-status" id="s4-status" aria-live="polite"></p>
+  </div>
+  <p class="key"><span class="label">用語で言うと</span>決めた深さで読みを打ち切り、打ち切った局面を評価関数で採点する。打ち切りの先の損を見落とすことを<span class="term">水平線効果</span><span class="en">(horizon effect)</span> と呼び、評価関数の観点（マスの点数表、図 4-1）で補う。</p>
+  <p class="more"><a href="class11_ゲーム木探索.html#s4">解説ページ §4・図 4-2</a></p>
+</section>
+
+<!-- ============ 5 ============ -->
+<section id="s5">
+  <h2><span class="num">5</span>悪い返しが 1 つ見つかれば、その手は見切る</h2>
+  <p class="yoha"><span class="label">要は</span>黒の手 B を調べていて、白に「A より悪くなる返し」が 1 つ見つかったら、B はもう候補から外れる。白のほかの返しは調べなくても、選ぶ手は変わらない。白の強い返しから先に調べるほど、早く見切れる。</p>
+  <div class="xp">
+    <div class="xp-row" role="group" aria-label="手 C の下の白の返しの順序">
+      <button type="button" class="xp-btn" data-s5="fig51" aria-pressed="true">図 5-1 の順</button>
+      <button type="button" class="xp-btn" data-s5="fig53" aria-pressed="false">C の下を 2・5・14 の順（図 5-3）</button>
+    </div>
+    <div class="xp-row" style="margin-top:0.45rem">
+      <button type="button" class="xp-btn" id="s5-next">次の葉へ</button>
+      <button type="button" class="xp-btn" id="s5-all">最後まで</button>
+      <button type="button" class="xp-btn" id="s5-reset">最初から</button>
+    </div>
+    <figure>
+      <svg id="s5-svg" viewBox="0 0 580 230" role="img" aria-label="図3-1と同じ木を左から αβ法で調べる様子。破線の葉は調べずに済んだ白の返し"></svg>
+    </figure>
+    <p class="xp-status" id="s5-status" aria-live="polite"></p>
+  </div>
+  <p class="key"><span class="label">用語で言うと</span>根の値に影響しないと分かった枝は調べない（αβ法）。選ぶ手と根の値はミニマックス法と同じで、評価する葉の数だけが減る。減る量は調べる順序で変わる。</p>
+  <p class="more"><a href="class11_ゲーム木探索.html#s5">解説ページ §5・図 5-1〜5-3</a></p>
+</section>
+
+<!-- ============ 6 ============ -->
+<section id="s6">
+  <h2><span class="num">6</span>弱い CPU から順に作って確かめる</h2>
+  <p class="yoha"><span class="label">要は</span>いきなり強い CPU は作らない。でたらめに打つ CPU から始めて、1 手だけ読む、何手か読む、見切りを入れる、と 1 段ずつ強くする。強くするたびに、正しく打てているかをコードで確かめる。</p>
+  <div class="xp">
+    <ol class="stages">
+      <li>打てる場所からでたらめに選ぶ — 打てる場所の判定、石を返す処理、パスと終局が正しいか</li>
+      <li>1 手先の局面を点数で比べる（§1 の CPU） — 点数がいつも黒の立場で計算されているか</li>
+      <li>何手か先まで読む（§3） — 手番の交代とパス、小さな局面で手計算と一致するか</li>
+      <li>見切りを入れる（§5） — 多くの局面で 3 と同じ値を返し、調べる局面が減っているか</li>
+      <li>点数の付け方・読む深さ・調べる順序を改良する（§4） — 改良前の CPU と多数回対戦した勝率、1 手あたりの時間</li>
+    </ol>
+  </div>
+  <p class="key"><span class="label">用語で言うと</span>リバーシの CPU は、盤面・合法手の判定・探索・評価関数の組合せである。単純な CPU から段階的に作り、各段階の正しさを検証用のコードで確かめる。パスは、盤面を変えずに手番だけを渡した局面を唯一の子とし、最大と最小は深さではなくその局面の手番で決める。</p>
+  <p class="more"><a href="class11_ゲーム木探索.html#s6">解説ページ §6・表 6-2</a>　<a href="class12-13_リバーシプログラム開発.html">第 12〜13 回 リバーシプログラム開発</a></p>
+</section>
+
+<footer class="doc-foot">
+  <p>アルゴリズム／ゲーム木探索 — リバーシで言うと<br>
+  <img class="crest" src="assets/kousho.svg" alt="" aria-hidden="true">弓削商船高等専門学校 情報工学科 3年 後期 ― 担当: 瀬尾 敦生</p>
+</footer>
+
+</div>
+
+<!-- Logic only: no DOM access. CHECKS run when the page is opened with #check. -->
+<script id="logic">
+const Logic = (() => {
+  // Nested arrays are trees; numbers are leaves. Depth 0 maximises.
+  function buildTree(spec) {
+    let seq = 0;
+    function make(s, depth, name) {
+      const id = "n" + seq++;
+      const isMax = depth % 2 === 0;
+      if (typeof s === "number") return { id, name, depth, isMax, leaf: true, value: s, children: [] };
+      return { id, name, depth, isMax, leaf: false,
+               children: s.map((c, i) => make(c, depth + 1, depth === 0 ? "ABCDEFGH"[i] : name + (i + 1))) };
+    }
+    return make(spec, 0, "根");
+  }
+
+  function minimax(n) {
+    if (n.leaf) return n.value;
+    const vs = n.children.map(minimax);
+    return n.isMax ? Math.max(...vs) : Math.min(...vs);
+  }
+
+  function descendants(n, out = []) { out.push(n.id); n.children.forEach((c) => descendants(c, out)); return out; }
+
+  // Alpha-beta that records each step. A node whose value reaches the opposite bound is cut;
+  // α and β are left as received in that case, as in table 5-1 of the parent page.
+  function alphabeta(root) {
+    const ev = [];
+    function search(n, alpha, beta, parent) {
+      if (n.leaf) { ev.push({ t: "leaf", id: n.id, parent, value: n.value }); return n.value; }
+      let best = n.isMax ? -Infinity : Infinity;
+      for (let i = 0; i < n.children.length; i++) {
+        const c = n.children[i];
+        const v = search(c, alpha, beta, n.id);
+        if (n.isMax ? v > best : v < best) best = v;
+        const reaches = n.isMax ? best >= beta : best <= alpha;
+        if (!reaches) { if (n.isMax) alpha = Math.max(alpha, best); else beta = Math.min(beta, best); }
+        if (reaches && i < n.children.length - 1) {
+          const pruned = [];
+          n.children.slice(i + 1).forEach((cc) => descendants(cc, pruned));
+          ev.push({ t: "cut", id: n.id, best, alpha, beta, pruned, isMax: n.isMax });
+          ev.push({ t: "exit", id: n.id, parent, value: best, bound: n.isMax ? "lower" : "upper" });
+          return best;
+        }
+      }
+      ev.push({ t: "exit", id: n.id, parent, value: best, bound: "exact", alpha, beta });
+      return best;
+    }
+    const value = search(root, -Infinity, Infinity, null);
+    return { value, events: ev, leaves: ev.filter((e) => e.t === "leaf").length };
+  }
+
+  // Leaves b^d in the units of table 4-1, and the time at one million positions per second.
+  function formatCount(n) {
+    const units = [[1e16, "京"], [1e12, "兆"], [1e8, "億"], [1e4, "万"]];
+    if (n >= 1e20) return "約 10^" + Math.round(Math.log10(n));
+    for (const [u, s] of units) {
+      if (n >= u) { const q = n / u; return (Number.isInteger(q) ? "" : "約 ") + Math.round(q) + " " + s; }
+    }
+    return String(n);
+  }
+  function formatTime(seconds) {
+    if (seconds > 4.35e17) return "宇宙の年齢をはるかに超える";
+    if (seconds < 1) return Number(seconds.toPrecision(2)) + " 秒";
+    const steps = [[365 * 86400, "年"], [86400, "日"], [3600, "時間"], [60, "分"]];
+    for (const [u, s] of steps) if (seconds >= u) return "約 " + Math.round(seconds / u) + " " + s;
+    return (Number.isInteger(seconds) ? "" : "約 ") + Math.round(seconds) + " 秒";
+  }
+  const leafRow = (b, d) => { const n = Math.pow(b, d); return [formatCount(n), formatTime(n / 1e6)]; };
+
+  // Minimal reversi for §2: 64 cells, index = row * 8 + col (a1 = top-left), 1 = black, -1 = white.
+  const DIRS = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+  function flipsOf(b, i, p) {
+    if (b[i] !== 0) return [];
+    const r0 = Math.floor(i / 8), c0 = i % 8, out = [];
+    for (const [dr, dc] of DIRS) {
+      let r = r0 + dr, c = c0 + dc;
+      const run = [];
+      while (r >= 0 && r < 8 && c >= 0 && c < 8 && b[r * 8 + c] === -p) { run.push(r * 8 + c); r += dr; c += dc; }
+      if (run.length && r >= 0 && r < 8 && c >= 0 && c < 8 && b[r * 8 + c] === p) out.push(...run);
+    }
+    return out;
+  }
+  const legalMoves = (b, p) => b.map((_, i) => i).filter((i) => flipsOf(b, i, p).length);
+  function play(b, i, p) { const nb = b.slice(); nb[i] = p; flipsOf(b, i, p).forEach((j) => (nb[j] = p)); return nb; }
+  // perft as written on the weeks 12-13 page: a pass counts as one ply.
+  function perft(b, c, n) {
+    if (n === 0) return 1;
+    const ms = legalMoves(b, c);
+    if (!ms.length) return perft(b, -c, n - 1);
+    return ms.reduce((t, m) => t + perft(play(b, m, c), -c, n - 1), 0);
+  }
+  const INITIAL = Array(64).fill(0);
+  INITIAL[27] = INITIAL[36] = -1; // d4, e5 white
+  INITIAL[28] = INITIAL[35] = 1;  // e4, d5 black
+  const squareName = (i) => "abcdefgh"[i % 8] + (Math.floor(i / 8) + 1);
+
+  const FIG11 = { A: { now: 6, replies: [-10, 4] }, B: { now: 2, replies: [1, 3] } };
+  const pick = (vals) => Object.keys(vals).reduce((a, k) => (vals[k] > vals[a] ? k : a));
+  const fig11 = () => ({
+    now: pick({ A: FIG11.A.now, B: FIG11.B.now }),
+    reply: pick({ A: Math.min(...FIG11.A.replies), B: Math.min(...FIG11.B.replies) }),
+  });
+
+  const FIG31 = [[3, 12, 8], [2, 4, 6], [14, 5, 2]];
+  const FIG53 = [[3, 12, 8], [2, 4, 6], [2, 5, 14]];
+  const FIG42 = { A: { cut: 8, beyond: -20 }, B: { cut: 3, beyond: 5 } };
+
+  const CHECKS = [
+    { source: "図 1-1", quote: "1手先だけを見ると手Aを選ぶが、相手の応手まで見ると最悪の場合の石差が大きい手Bを選ぶべきことを示す木の図",
+      actual: () => { const r = fig11(); return [r.now, r.reply]; }, expected: ["A", "B"] },
+    { source: "表 4-1", quote: "1秒に 100 万局面を評価できると仮定した場合の所要時間の目安。深さを 2 増やすごとに時間は 100 倍になる。",
+      actual: () => [2, 4, 6, 8, 10].map((d) => leafRow(10, d)),
+      expected: [["100", "0.0001 秒"], ["1 万", "0.01 秒"], ["100 万", "1 秒"], ["1 億", "約 2 分"], ["100 億", "約 3 時間"]] },
+    { source: "図 3-1", quote: "相手の手番では最小値をとるのでA・B・Cの値は3・2・2となり、自分の手番では最大値をとるので根の値は3となって手Aが選ばれることを示す図",
+      actual: () => { const t = buildTree(FIG31); return [t.children.map(minimax), minimax(t)]; }, expected: [[3, 2, 2], 3] },
+    { source: "図 4-2", quote: "手Aの進行は深さ3の局面で評価値+8、手Bの進行は+3であり、手Aが選ばれる。しかし打ち切りの線の1手先では、手Aの進行で相手が角を取り評価値は−20に下がり、手Bの進行は+5となる。",
+      actual: () => [pick({ A: FIG42.A.cut, B: FIG42.B.cut }), pick({ A: FIG42.A.beyond, B: FIG42.B.beyond })], expected: ["A", "B"] },
+    { source: "図 5-1", quote: "根の値と選ばれる手は図 3-1 と同じであり、調べる葉の数だけが 9 から 7 に減る。",
+      actual: () => { const r = alphabeta(buildTree(FIG31)); return [r.value, r.leaves]; }, expected: [3, 7] },
+    { source: "図 5-3", quote: "調べる葉は 3 + 1 + 1 = 5 個（図 5-1 の順序では 7 個）",
+      actual: () => { const r = alphabeta(buildTree(FIG53)); return [r.value, r.leaves]; }, expected: [3, 5] },
+    { source: "第 12〜13 回 表 5-2", page: "class12-13_リバーシプログラム開発.html",
+      quote: "表 5-2 初期局面（黒番）から n 手先までに到達する局面の数。",
+      actual: () => [1, 2, 3, 4, 5, 6, 7].map((n) => perft(INITIAL, 1, n)), expected: [4, 12, 56, 244, 1396, 8200, 55092] },
+  ];
+
+  return { buildTree, minimax, alphabeta, leafRow, formatCount, formatTime, legalMoves, perft, INITIAL, squareName,
+           FIG11, FIG31, FIG53, FIG42, CHECKS };
+})();
+</script>
+
+<script>
+(() => {
+  const L = Logic;
+  const $ = (id) => document.getElementById(id);
+  const NS = "http://www.w3.org/2000/svg";
+  const fmt = (v) => (v === Infinity ? "+∞" : v === -Infinity ? "−∞" : v < 0 ? "−" + -v : String(v));
+  const signed = (v) => (v > 0 ? "+" + v : fmt(v));
+
+  function el(parent, tag, attrs, text) {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (text !== undefined) e.textContent = text;
+    parent.appendChild(e);
+    return e;
+  }
+
+  // Draw boxes and edges. nodes: [{ x, y, w, cls, text, textCls, below, dash }]; edges: [{ from, to, cls }].
+  // Plain boxes first and emphasised boxes last, so shared outlines show the emphasis.
+  function draw(svg, rows, edges, nodes) {
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    rows.forEach(([y, label]) => el(svg, "text", { x: 10, y: y + 21, class: "svg-small", style: "text-anchor:start" }, label));
+    for (const e of edges) {
+      const a = nodes[e.from], b = nodes[e.to];
+      el(svg, "path", { d: `M ${a.x} ${a.y + 32} L ${b.x} ${b.y}`, class: e.cls || "svg-line" });
+    }
+    const rank = { "svg-cell-plain": 0, "svg-cell": 1, "svg-hl": 2 };
+    Object.values(nodes).sort((p, q) => rank[p.cls] - rank[q.cls]).forEach((n) => {
+      if (n.cls === "svg-cell-plain") el(svg, "rect", { x: n.x - n.w / 2, y: n.y, width: n.w, height: 32, class: "svg-bg" });
+      el(svg, "rect", { x: n.x - n.w / 2, y: n.y, width: n.w, height: 32, class: n.cls + (n.dash ? " svg-dash" : "") });
+      el(svg, "text", { x: n.x, y: n.y + 21, class: n.textCls || "svg-text" }, n.text);
+      if (n.below) el(svg, "text", { x: n.x, y: n.y + 50, class: "svg-small" }, n.below);
+    });
+  }
+
+  function pressGroup(attr, value) {
+    document.querySelectorAll(`[${attr}]`).forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute(attr) === value)));
+  }
+
+  // ---------------------------------------------------------------- §1
+  function s1(mode) {
+    pressGroup("data-s1", mode);
+    const F = L.FIG11, reply = mode === "reply";
+    const worst = { A: Math.min(...F.A.replies), B: Math.min(...F.B.replies) };
+    const chosen = reply ? (worst.A > worst.B ? "A" : "B") : (F.A.now > F.B.now ? "A" : "B");
+    const nodes = {
+      r: { x: 370, y: 24, w: 80, cls: "svg-cell", text: "現局面" },
+      A: { x: 270, y: 94, w: 92, cls: chosen === "A" ? "svg-hl" : "svg-cell", text: reply ? `A：最悪 ${signed(worst.A)}` : `A：${signed(F.A.now)}` },
+      B: { x: 470, y: 94, w: 92, cls: chosen === "B" ? "svg-hl" : "svg-cell", text: reply ? `B：最悪 ${signed(worst.B)}` : `B：${signed(F.B.now)}` },
+    };
+    const leaves = [["a1", "A", 220, F.A.replies[0]], ["a2", "A", 320, F.A.replies[1]], ["b1", "B", 420, F.B.replies[0]], ["b2", "B", 520, F.B.replies[1]]];
+    for (const [id, p, x, v] of leaves) {
+      const isWorst = v === worst[p];
+      nodes[id] = reply
+        ? { x, y: 164, w: 56, cls: isWorst && p === chosen ? "svg-hl" : "svg-cell", text: signed(v), below: id === "a1" ? "角を取られる" : undefined }
+        : { x, y: 164, w: 56, cls: "svg-cell-plain", text: "?", textCls: "svg-faint" };
+    }
+    const edges = [
+      { from: "r", to: "A", cls: chosen === "A" ? "svg-arrow" : "svg-line" },
+      { from: "r", to: "B", cls: chosen === "B" ? "svg-arrow" : "svg-line" },
+      ...leaves.map(([id, p]) => ({ from: p, to: id, cls: reply && p === chosen && nodes[id].cls === "svg-hl" ? "svg-arrow" : "svg-line" })),
+    ];
+    draw($("s1-svg"), [[24, "現局面（黒番）"], [94, "黒が打った後"], [164, "白が返した後"]], edges, nodes);
+    $("s1-status").textContent = reply
+      ? `白は黒にとって一番いやな手を返す。A の後は白に角を取られて ${signed(worst.A)}、B の後は最悪でも ${signed(worst.B)}。だから B を打つ。`
+      : `黒が打った直後の石の差は A が ${signed(F.A.now)}、B が ${signed(F.B.now)}。たくさん返す A を打ちたくなるが、白の返しはまだ見ていない。`;
+  }
+  document.querySelectorAll("[data-s1]").forEach((b) => b.addEventListener("click", () => s1(b.dataset.s1)));
+
+  // ---------------------------------------------------------------- §2
+  (function s2board() {
+    const board = $("s2-board");
+    const moves = new Set(L.legalMoves(L.INITIAL, 1));
+    board.appendChild(document.createElement("span"));
+    for (let c = 0; c < 8; c++) { const s = document.createElement("span"); s.className = "coord"; s.textContent = "abcdefgh"[c]; board.appendChild(s); }
+    for (let r = 0; r < 8; r++) {
+      const s = document.createElement("span"); s.className = "coord"; s.textContent = r + 1; board.appendChild(s);
+      for (let c = 0; c < 8; c++) {
+        const i = r * 8 + c, cell = document.createElement("span");
+        cell.className = "sq";
+        const v = L.INITIAL[i];
+        if (v) { const st = document.createElement("span"); st.className = "stone " + (v === 1 ? "b" : "w"); cell.appendChild(st); }
+        else if (moves.has(i)) { const d = document.createElement("span"); d.className = "dot"; cell.appendChild(d); }
+        board.appendChild(cell);
+      }
+    }
+  })();
+  const s2counts = [1, 2, 3, 4, 5, 6, 7].map((n) => L.perft(L.INITIAL, 1, n));
+  function s2() {
+    const n = Number($("s2-n").value);
+    $("s2-nv").textContent = n;
+    const real = s2counts[n - 1];
+    const who = n % 2 === 1 ? "黒" : "白";
+    $("s2-real").innerHTML = `実際に数えると <span class="big">${real.toLocaleString("ja-JP")}</span> 通り（${who}が打ったところまで）`;
+    const [est, time] = L.leafRow(10, n);
+    $("s2-est").innerHTML = `中盤のように毎回 10 通りなら 10<sup>${n}</sup> = ${est} 通り`;
+    const prev = n > 1 ? s2counts[n - 2] : 1;
+    const [, farTime] = L.leafRow(10, 60);
+    $("s2-status").innerHTML =
+      `黒が打てるのは印の ${L.legalMoves(L.INITIAL, 1).map(L.squareName).join("・")} の 4 か所。` +
+      (n > 1 ? `1 手増やすと ${prev.toLocaleString("ja-JP")} から ${real.toLocaleString("ja-JP")} へ約 ${(real / prev).toFixed(1)} 倍になった。` : "") +
+      `終局（60 手先）まで読むと 10<sup>60</sup> 通り程度になり、1 秒に 100 万局面を調べても、かかる時間は${farTime}。`;
+  }
+  $("s2-n").addEventListener("input", s2);
+
+  // ---------------------------------------------------------------- tree layout (§3, §5)
+  function layoutTree(root) {
+    const pos = {};
+    const leaves = [];
+    (function walk(n) { if (n.leaf) leaves.push(n); else n.children.forEach(walk); })(root);
+    leaves.forEach((n, i) => (pos[n.id] = 182 + 46 * i));
+    (function place(n) { if (n.leaf) return; n.children.forEach(place); pos[n.id] = pos[n.children[1].id]; })(root);
+    return pos;
+  }
+  const rowY = [24, 104, 184];
+  const ROWS = [[24, "黒の番：最大"], [104, "白の番：最小"], [184, "黒から見た評価値"]];
+
+  // ---------------------------------------------------------------- §3
+  const s3 = { step: 0, root: L.buildTree(L.FIG31) };
+  function s3render() {
+    const t = s3.root, pos = layoutTree(t), k = s3.step;
+    const bestA = t.children.reduce((a, c) => (L.minimax(c) > L.minimax(a) ? c : a));
+    const nodes = {}, edges = [];
+    nodes[t.id] = { x: pos[t.id], y: rowY[0], w: 56, cls: k >= 2 ? "svg-hl" : "svg-cell-plain", text: k >= 2 ? String(L.minimax(t)) : "?", textCls: k >= 2 ? "svg-text" : "svg-faint" };
+    for (const c of t.children) {
+      const v = L.minimax(c);
+      const onPath = k >= 2 && c === bestA;
+      nodes[c.id] = { x: pos[c.id], y: rowY[1], w: 56, cls: onPath ? "svg-hl" : k >= 1 ? "svg-cell" : "svg-cell-plain",
+                      text: k >= 1 ? `${c.name}：${v}` : c.name, textCls: k >= 1 ? "svg-text" : "svg-small" };
+      edges.push({ from: t.id, to: c.id, cls: onPath ? "svg-arrow" : "svg-line" });
+      for (const g of c.children) {
+        const min = k >= 1 && g.value === v && c.children.find((x) => x.value === v) === g;
+        nodes[g.id] = { x: pos[g.id], y: rowY[2], w: 38, cls: min && (k === 1 || onPath) ? "svg-hl" : "svg-cell", text: String(g.value) };
+        edges.push({ from: c.id, to: g.id, cls: min && (k === 1 || onPath) ? "svg-arrow" : "svg-line" });
+      }
+    }
+    draw($("s3-svg"), ROWS, edges, nodes);
+    $("s3-status").textContent = [
+      "黒の手 A・B・C の後に、白の返しが 3 通りずつある。一番下は、そこまで進んだ局面の黒から見た評価値である。",
+      `白は黒の評価値が一番小さくなる返しを打つ。だから A は ${L.minimax(t.children[0])}、B は ${L.minimax(t.children[1])}、C は ${L.minimax(t.children[2])}。C の先の 14 は、白が許さないので当てにならない。`,
+      `黒はその中で一番大きい手を打つ。黒の点数は ${L.minimax(t)} で、手 ${bestA.name} を打つ。`,
+    ][k];
+    $("s3-next").disabled = k >= 2;
+  }
+  $("s3-next").addEventListener("click", () => { s3.step++; s3render(); });
+  $("s3-reset").addEventListener("click", () => { s3.step = 0; s3render(); });
+
+  // ---------------------------------------------------------------- §4
+  function s4(mode) {
+    pressGroup("data-s4", mode);
+    const F = L.FIG42, beyond = mode === "beyond";
+    const chosen = beyond ? (F.A.beyond > F.B.beyond ? "A" : "B") : (F.A.cut > F.B.cut ? "A" : "B");
+    const nodes = {
+      r: { x: 370, y: 24, w: 80, cls: "svg-cell", text: "現局面" },
+      A: { x: 270, y: 94, w: 56, cls: "svg-cell", text: "黒 A" },
+      B: { x: 470, y: 94, w: 56, cls: "svg-cell", text: "黒 B" },
+      A3: { x: 270, y: 164, w: 72, cls: !beyond && chosen === "A" ? "svg-hl" : "svg-cell", text: signed(F.A.cut) },
+      B3: { x: 470, y: 164, w: 72, cls: !beyond && chosen === "B" ? "svg-hl" : "svg-cell", text: signed(F.B.cut) },
+      A4: beyond ? { x: 270, y: 244, w: 72, cls: chosen === "A" ? "svg-hl" : "svg-cell", text: signed(F.A.beyond), below: undefined }
+                 : { x: 270, y: 244, w: 72, cls: "svg-cell-plain", text: "見えない", textCls: "svg-faint" },
+      B4: beyond ? { x: 470, y: 244, w: 72, cls: chosen === "B" ? "svg-hl" : "svg-cell", text: signed(F.B.beyond) }
+                 : { x: 470, y: 244, w: 72, cls: "svg-cell-plain", text: "見えない", textCls: "svg-faint" },
+    };
+    const svg = $("s4-svg");
+    draw(svg, [[24, "現局面（黒番）"], [94, "黒の手"], [164, "3 手先の局面"], [244, "その 1 手先"]], [
+      { from: "r", to: "A", cls: chosen === "A" ? "svg-arrow" : "svg-line" },
+      { from: "r", to: "B", cls: chosen === "B" ? "svg-arrow" : "svg-line" },
+      { from: "A", to: "A3", cls: "svg-line svg-dash" },
+      { from: "B", to: "B3", cls: "svg-line svg-dash" },
+      { from: "A3", to: "A4", cls: "svg-line" },
+      { from: "B3", to: "B4", cls: "svg-line" },
+    ], nodes);
+    // The cut-off line, drawn behind nothing important: between depth 3 and the next ply.
+    el(svg, "path", { d: "M 150 220 L 570 220", class: "svg-line svg-dash" });
+    el(svg, "text", { x: 10, y: 224, class: "svg-small", style: "text-anchor:start" }, "ここで読むのを止める");
+    el(svg, "text", { x: 360, y: 140, class: "svg-small" }, "（双方の最善の進行だけを描く）");
+    if (beyond) el(svg, "text", { x: 270, y: 290 - 4, class: "svg-small" }, "白が角を取る");
+    $("s4-status").textContent = beyond
+      ? `止めた 1 手先では、A の進行で白が角を取り ${signed(F.A.beyond)} まで下がる。B は ${signed(F.B.beyond)}。本当は B が良い手であった。`
+      : `3 手先で読むのを止め、その局面に点数を付けると A が ${signed(F.A.cut)}、B が ${signed(F.B.cut)}。CPU は A を打つ。その先は見ていない。`;
+  }
+  document.querySelectorAll("[data-s4]").forEach((b) => b.addEventListener("click", () => s4(b.dataset.s4)));
+
+  // ---------------------------------------------------------------- §5
+  const s5 = { key: "fig51", root: null, events: [], stops: [], step: 0, mm: 9 };
+  function s5load(key) {
+    pressGroup("data-s5", key);
+    s5.key = key;
+    s5.root = L.buildTree(key === "fig51" ? L.FIG31 : L.FIG53);
+    s5.events = L.alphabeta(s5.root).events;
+    // One "step" = up to and including the next leaf or cut, plus the bookkeeping (exits) after it.
+    s5.stops = [0];
+    let i = 0;
+    while (i < s5.events.length) {
+      i++;
+      while (i < s5.events.length && s5.events[i].t === "exit") i++;
+      s5.stops.push(i);
+    }
+    s5.step = 0;
+    s5render();
+  }
+  function s5render() {
+    const t = s5.root, pos = layoutTree(t);
+    const upto = s5.stops[s5.step];
+    const applied = s5.events.slice(0, upto);
+    const done = {}, pruned = new Set();
+    let leaves = 0, alphaRoot = -Infinity;
+    for (const e of applied) {
+      if (e.t === "leaf") { done[e.id] = { v: e.value, b: "exact" }; leaves++; }
+      if (e.t === "cut") e.pruned.forEach((id) => pruned.add(id));
+      if (e.t === "exit") { done[e.id] = { v: e.value, b: e.bound }; if (e.parent === t.id) alphaRoot = Math.max(alphaRoot, e.value); }
+    }
+    const last = applied[applied.length - 1];
+    const finished = upto === s5.events.length;
+    const nodes = {}, edges = [];
+    const label = (n) => {
+      const d = done[n.id];
+      if (!d) return n.depth === 0 ? "根" : n.name;
+      const mark = d.b === "lower" ? "≥" : d.b === "upper" ? "≤" : "";
+      return (n.depth === 0 ? "" : n.name + "：") + mark + d.v;
+    };
+    (function walk(n) {
+      const isLast = last && (last.id === n.id) && !finished;
+      const pr = pruned.has(n.id);
+      nodes[n.id] = {
+        x: pos[n.id], y: rowY[n.depth], w: n.leaf ? 38 : 56, dash: pr,
+        cls: isLast || (finished && n.depth === 0) ? "svg-hl" : done[n.id] ? "svg-cell" : "svg-cell-plain",
+        text: n.leaf ? String(n.value) : label(n),
+        textCls: done[n.id] ? "svg-text" : n.leaf ? "svg-faint" : "svg-small",
+      };
+      n.children.forEach((c) => { edges.push({ from: n.id, to: c.id, cls: pruned.has(c.id) ? "svg-line svg-dash" : "svg-line" }); walk(c); });
+    })(t);
+    draw($("s5-svg"), ROWS, edges, nodes);
+
+    let msg;
+    if (s5.step === 0) msg = "黒の手 A から順に、白の返しを左から 1 つずつ調べる。「次の葉へ」で進める。";
+    else if (last.t === "cut" || applied.slice(s5.stops[s5.step - 1]).some((e) => e.t === "cut")) {
+      const c = applied.slice(s5.stops[s5.step - 1]).find((e) => e.t === "cut");
+      const n = (function find(x) { if (x.id === c.id) return x; for (const k of x.children) { const r = find(k); if (r) return r; } })(t);
+      msg = `白に ${c.best} になる返しがあるので、${n.name} は ${c.best} 以下と決まり、A の ${fmt(c.alpha)} に届かない。${n.name} は見切り、白の残り ${c.pruned.length} 通りの返しは調べない。`;
+    } else {
+      const leaf = applied.slice(s5.stops[s5.step - 1]).find((e) => e.t === "leaf");
+      msg = `白の返しの後の局面を評価すると ${leaf.value}（${leaves} 局面目）。`;
+      const ex = applied.slice(s5.stops[s5.step - 1]).filter((e) => e.t === "exit" && e.parent === t.id);
+      if (ex.length && !finished) msg += `${nodes[ex[0].id].text.split("：")[0]} は ${fmt(alphaRoot)} に決まり、黒は少なくとも ${fmt(alphaRoot)} を確保した。`;
+    }
+    if (finished && s5.step > 0) msg += "　";
+    if (finished) msg += `黒は A を打ち、点数は ${done[t.id].v}。全部調べた場合（§3）と同じ答えを、9 局面中 ${leaves} 局面の評価で出した。`;
+    $("s5-status").textContent = msg;
+    $("s5-next").disabled = $("s5-all").disabled = finished;
+  }
+  document.querySelectorAll("[data-s5]").forEach((b) => b.addEventListener("click", () => s5load(b.dataset.s5)));
+  $("s5-next").addEventListener("click", () => { s5.step++; s5render(); });
+  $("s5-all").addEventListener("click", () => { s5.step = s5.stops.length - 1; s5render(); });
+  $("s5-reset").addEventListener("click", () => { s5.step = 0; s5render(); });
+
+  // ---------------------------------------------------------------- #check
+  if (location.hash === "#check") {
+    const rows = L.CHECKS.map((c) => {
+      let actual, ok;
+      try { actual = c.actual(); ok = JSON.stringify(actual) === JSON.stringify(c.expected); } catch (e) { actual = String(e); ok = false; }
+      return `<tr><td>${ok ? "一致" : "<strong>不一致</strong>"}</td><td>${c.source}</td><td><code>${JSON.stringify(actual)}</code></td><td><code>${JSON.stringify(c.expected)}</code></td></tr>`;
+    });
+    $("check-result").innerHTML =
+      `<div class="table-block"><p class="table-caption">照合の結果（#check）</p><div class="table-scroll"><table class="check-table">` +
+      `<thead><tr><th>結果</th><th>出典</th><th>実際</th><th>期待</th></tr></thead><tbody>${rows.join("")}</tbody></table></div></div>`;
+  }
+
+  s1("now");
+  s2();
+  s3render();
+  s4("cut");
+  s5load("fig51");
+})();
+</script>
+</body>
+</html>
