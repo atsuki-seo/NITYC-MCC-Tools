@@ -1,0 +1,1434 @@
+<!DOCTYPE html>
+<!--
+  Companion page to class14_独自プログラミング言語の設計と実装.html.
+
+  Purpose: each section states its point first, then shows one live example
+  with a single control, then one line on what the example showed. Every
+  example runs the parent page's own program (the sum of 1 to 5, output 15)
+  through a small processor embedded in this page. The processor follows the
+  parent page's language specification: lexical rules (table 2-2), the EBNF
+  grammar, the typing rules (table 2-3), the execution semantics, and the
+  stack-machine instructions of section 5. Open the page with #check to
+  compare its values with the parent page (CHECKS in the logic script).
+
+  Not in the parent page (also labelled on screen):
+    - The wording and positions of every error message. The parent page
+      defines no message format; this page writes "<stage>で拒否（line:col ...）".
+    - Section 1: the contents of the four unit tests and the outcome of each
+      interface mismatch on the example program (rejected at 5:13 / 4:9).
+      The parent page only says each part passes its own tests.
+    - Section 3: token positions outside line 5, and the declared position
+      kept in the symbol table (2:5, 3:5).
+    - Section 5: the "generated from" note shown for each instruction.
+    - Section 6: the contents of the test "precedence" (print 2 + 3 * 4,
+      expected 14) and the source form "print 9 - 4 - 1" of the test
+      "assoc". The parent page gives only the test names, the expression
+      9 - 4 - 1 and the expected value 4.
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="parent-material" content="class14_独自プログラミング言語の設計と実装.html">
+<title>独自プログラミング言語の設計と実装 — 要点と動く例 | コンパイラ</title>
+<link rel="icon" href="assets/kousho.svg">
+<link rel="stylesheet" href="assets/material.css">
+<style>
+  .lead { font-size: 0.95rem; }
+  .flow {
+    display: flex; flex-wrap: wrap; gap: 0.3rem 0.4rem; align-items: center;
+    font-size: 0.75rem; margin: 0.8rem 0 0; padding: 0; list-style: none;
+  }
+  .flow li { margin: 0; }
+  .flow a {
+    display: inline-block; padding: 0.15rem 0.6rem; border: 1px solid var(--c-accent);
+    border-radius: 1rem; color: var(--c-accent); text-decoration: none; background: var(--c-surface);
+  }
+  .flow .arrow { color: var(--c-muted); }
+
+  .point {
+    border-left: 6px solid var(--c-accent); background: var(--c-accent-soft);
+    padding: 0.8rem 1rem; border-radius: 0 0.3rem 0.3rem 0; margin: 0 0 1rem; font-size: 0.92rem;
+  }
+  .point p { margin: 0.35rem 0; }
+  .point p:first-of-type { margin-top: 0; }
+  .point p:last-child { margin-bottom: 0; }
+  .point ul { margin: 0.35rem 0; padding-left: 1.2rem; }
+  .point li { margin: 0.2rem 0; }
+  .tag {
+    display: block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; color: var(--c-accent);
+    margin-bottom: 0.2rem;
+  }
+  .demo {
+    border: 1px solid var(--c-line); border-radius: 0.4rem; padding: 0.8rem 0.9rem;
+    background: var(--c-bg); margin: 0;
+  }
+  .demo .tag { color: var(--c-quiz); }
+  .how { font-size: 0.8rem; color: var(--c-muted); margin: 0 0 0.6rem; }
+  .takeaway { font-size: 0.9rem; margin: 1rem 0 0; padding-left: 1.4em; text-indent: -1.4em; }
+  .takeaway::before { content: "→ "; color: var(--c-accent); font-weight: 700; }
+  .more { font-size: 0.72rem; text-align: right; margin: 0.6rem 0 0; }
+  .more a { color: var(--c-muted); }
+  .note-src { font-size: 0.65rem; color: var(--c-muted); margin: 0.5rem 0 0; line-height: 1.5; }
+
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0 0 0.6rem;
+    font-size: 0.78rem;
+  }
+  .controls .lbl { color: var(--c-muted); }
+  button.chip {
+    font: inherit; font-size: 0.72rem; line-height: 1.5; padding: 0.2rem 0.7rem;
+    border: 1px solid var(--c-accent); border-radius: 1rem; background: var(--c-surface);
+    color: var(--c-accent); cursor: pointer;
+  }
+  button.chip[aria-pressed="true"] { background: var(--c-accent); color: var(--c-surface); }
+  button.chip:disabled { opacity: 0.4; cursor: default; }
+  button.chip:focus-visible, input:focus-visible { outline: 3px solid var(--c-accent); outline-offset: 2px; }
+  input[type="range"] { width: 12rem; max-width: 100%; accent-color: var(--c-accent); }
+  .stage { overflow-x: auto; overflow-y: hidden; }
+  .msg { font-size: 0.8rem; margin: 0.6rem 0 0; min-height: 1.4em; line-height: 1.6; }
+  .mono { font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; }
+  .ok { color: var(--c-quiz); font-weight: 700; }
+  .ng { color: var(--c-warn); font-weight: 700; }
+
+  /* source listing with line numbers */
+  pre.src { font-size: 0.72rem; margin: 0.4rem 0; padding: 0.5rem 0; }
+  pre.src .ln { display: block; padding: 0 0.8rem 0 0; }
+  pre.src .ln.on { background: var(--c-warn-soft); box-shadow: inset 4px 0 0 var(--c-warn); }
+  pre.src .no { display: inline-block; width: 2.2em; text-align: right; margin-right: 0.8em; color: var(--c-muted); user-select: none; }
+
+  /* section 1: stages and the boundaries between them */
+  .stg {
+    border: 2px solid var(--c-accent); border-radius: 0.3rem; background: var(--c-surface);
+    padding: 0.35rem 0.7rem; font-size: 0.7rem; line-height: 1.55;
+  }
+  .stg .nm { font-weight: 700; color: var(--c-accent); }
+  .stg .as { display: block; }
+  .stg .as.bad { color: var(--c-warn); font-weight: 700; }
+  .stg .ut { display: block; color: var(--c-muted); }
+  .bnd {
+    font-size: 0.65rem; color: var(--c-muted); margin: 0 0 0 1.2rem; padding: 0.2rem 0 0.2rem 0.8rem;
+    border-left: 3px solid var(--c-line); line-height: 1.5;
+  }
+  .bnd.bad { color: var(--c-warn); border-left-color: var(--c-warn); font-weight: 700; }
+  .endline {
+    margin: 0.5rem 0 0; padding: 0.4rem 0.7rem; border-radius: 0.3rem; font-size: 0.75rem;
+    border: 2px solid var(--c-quiz); background: var(--c-quiz-soft);
+  }
+  .endline.bad { border-color: var(--c-warn); background: var(--c-warn-soft); }
+
+  /* tokens drawn as small boxes: text, kind, position */
+  .toks { display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: stretch; margin: 0.15rem 0; }
+  .tk {
+    display: inline-flex; flex-direction: column; align-items: center; min-width: 2.2rem;
+    border: 2px solid var(--c-line); border-radius: 0.25rem; background: var(--c-surface);
+    padding: 0.05rem 0.3rem; line-height: 1.35;
+  }
+  .tk .tx { font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; font-size: 0.72rem; }
+  .tk .kd { font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; font-size: 0.6rem; color: var(--c-accent); font-weight: 700; }
+  .tk .ps { font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; font-size: 0.6rem; color: var(--c-muted); }
+  .tk.hl { border-color: var(--c-warn); background: var(--c-warn-soft); }
+  .tokline { display: flex; gap: 0.5rem; align-items: center; margin: 0.25rem 0; }
+  .tokline .lnlab { font-size: 0.6rem; color: var(--c-muted); white-space: nowrap; min-width: 3.2em; }
+  .cut { display: inline-flex; flex-direction: column; align-items: center; justify-content: flex-start; }
+  .cut .bar { width: 4px; min-height: 2.2rem; background: var(--c-warn); border-radius: 2px; }
+  .cut .why { font-size: 0.6rem; color: var(--c-warn); white-space: nowrap; margin-top: 0.1rem; }
+
+  /* section 2: layer panel */
+  .layer { border: 1px solid var(--c-line); border-radius: 0.3rem; background: var(--c-surface); padding: 0.5rem 0.7rem; font-size: 0.75rem; }
+  .layer dl { margin: 0; }
+  .layer dt { font-size: 0.65rem; font-weight: 700; color: var(--c-muted); margin-top: 0.4rem; }
+  .layer dt:first-child { margin-top: 0; }
+  .layer dd { margin: 0.1rem 0 0; }
+  .typed { margin: 0.1rem 0; }
+
+  /* section 3: pipeline strip */
+  .strip { display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; font-size: 0.65rem; margin: 0 0 0.6rem; }
+  .strip .st { border: 2px solid var(--c-accent); border-radius: 0.25rem; padding: 0.05rem 0.45rem; background: var(--c-surface); color: var(--c-accent); font-weight: 700; }
+  .strip .dt { border: 1px dashed var(--c-line); border-radius: 1rem; padding: 0.05rem 0.5rem; color: var(--c-muted); }
+  .strip .on { background: var(--c-warn-soft); border-color: var(--c-warn); border-style: solid; color: var(--c-text); }
+  .strip .ar { color: var(--c-muted); }
+  .tree .t-lab { fill: var(--c-text); font-size: 15px; text-anchor: middle; font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; }
+  .tree .t-ty { fill: var(--c-quiz); font-size: 14px; font-weight: 700; font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; paint-order: stroke; stroke: var(--c-bg); stroke-width: 4px; }
+  .tables { display: flex; flex-wrap: wrap; gap: 0.6rem 1.2rem; align-items: flex-start; }
+  .tables > div { min-width: 0; max-width: 100%; }
+  table.mini { min-width: 0; width: auto; font-size: 0.7rem; }
+  table.mini th, table.mini td { padding: 0.2rem 0.55rem; white-space: nowrap; }
+  table.mini td { font-variant-numeric: tabular-nums; }
+  table.mini caption { caption-side: top; text-align: left; font-size: 0.65rem; color: var(--c-muted); padding-bottom: 0.2rem; }
+  table.mini tr.on td { background: var(--c-warn-soft); }
+  table.mini td.chg { background: var(--c-warn-soft); font-weight: 700; }
+
+  /* section 4: build-order grids */
+  .grids { display: flex; flex-wrap: wrap; gap: 0.8rem 1.4rem; }
+  /* Each block is as wide as its grid; the status text wraps to that width. */
+  .grids > div { width: min-content; }
+  .grid { display: grid; grid-template-columns: auto repeat(4, 2.1rem); gap: 2px; font-size: 0.62rem; align-items: stretch; }
+  .grid .gh { text-align: center; color: var(--c-muted); }
+  .grid .rl { padding-right: 0.4rem; white-space: nowrap; display: flex; align-items: center; justify-content: flex-end; gap: 0.3rem; }
+  .grid .rl.run { color: var(--c-quiz); font-weight: 700; }
+  .grid .cl {
+    display: flex; align-items: center; justify-content: center; min-height: 1.7rem;
+    border: 2px solid var(--c-line); font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; color: var(--c-muted);
+  }
+  .grid .cl.built { background: var(--c-accent-soft); border-color: var(--c-accent); color: var(--c-text); }
+  .grid .cl.runrow { background: var(--c-quiz-soft); border-color: var(--c-quiz); }
+  .grid .cl.last { background: var(--c-warn-soft); border-color: var(--c-warn); border-width: 3px; font-weight: 700; }
+  .gtitle { font-size: 0.7rem; font-weight: 700; margin: 0 0 0.3rem; }
+  .gstat { font-size: 0.66rem; margin: 0.35rem 0 0; line-height: 1.55; }
+
+  /* section 5: stack machine */
+  .vm { display: flex; flex-wrap: wrap; gap: 0.8rem 1.4rem; align-items: flex-start; }
+  ol.code { list-style: none; margin: 0; padding: 0; font-size: 0.66rem; line-height: 1.5; }
+  ol.code li { margin: 0; padding: 0 0.4rem; white-space: pre; border-left: 4px solid transparent; }
+  ol.code li .src { color: var(--c-muted); }
+  ol.code li.done { background: var(--c-warn-soft); border-left-color: var(--c-warn); }
+  ol.code li .ins::before { content: ""; display: inline-block; width: 1.3em; color: var(--c-accent); }
+  ol.code li.next .ins::before { content: "▶"; }
+  .stack { display: flex; gap: 2px; min-height: 1.8rem; align-items: stretch; flex-wrap: wrap; }
+  .stack .cell {
+    min-width: 2.2rem; text-align: center; border: 2px solid var(--c-line); background: var(--c-surface);
+    font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; font-size: 0.72rem; padding: 0 0.3rem; line-height: 1.6;
+  }
+  .stack .cell.new { border-color: var(--c-warn); background: var(--c-warn-soft); font-weight: 700; }
+  .stack .empty { font-size: 0.65rem; color: var(--c-muted); align-self: center; }
+  .sublab { font-size: 0.65rem; font-weight: 700; color: var(--c-muted); margin: 0.5rem 0 0.15rem; }
+  .sublab:first-child { margin-top: 0; }
+
+  /* section 6: test runner */
+  pre.report { font-size: 0.66rem; margin: 0.6rem 0 0; }
+  table.tests { font-size: 0.66rem; min-width: 30rem; }
+  table.tests td { padding: 0.3rem 0.5rem; }
+
+  table.check { font-size: 0.62rem; }
+  table.check td.ok { color: var(--c-quiz); font-weight: 700; }
+  table.check td.ng { color: var(--c-warn); font-weight: 700; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .grid .cl, ol.code li, .stack .cell, pre.src .ln { transition: background-color 0.15s; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc-head">
+  <p class="eyebrow"><img class="crest" src="assets/kousho.svg" alt="" aria-hidden="true">弓削商船高等専門学校 情報工学科 5年 後期<br>
+  コンパイラ</p>
+  <h1>独自プログラミング言語の設計と実装 — 要点と動く例</h1>
+  <p class="doc-meta">担当: 瀬尾敦生 ／ 2026年度</p>
+</header>
+
+<div class="note">
+  <span class="label">解説ページ</span>
+  <p>
+    各節の詳しい説明・図・確認問題は、解説ページ「<a href="class14_独自プログラミング言語の設計と実装.html">独自プログラミング言語の設計と実装</a>」にある。
+  </p>
+</div>
+
+<div id="check-area"></div>
+
+<section id="s0">
+  <h2>この回の話</h2>
+  <div class="point">
+    <span class="tag">一言で</span>
+    <p>
+      字句解析器・構文解析器・意味解析器・評価器は、それぞれ単体で正しく動いても、つなげば動くとは限らない。
+      この回は、<strong>言語仕様と段階の間の取り決めを先に書き、最小構成から機能を縦に足し、テストで確かめる</strong>ことで、部品を一つの言語処理系に組み上げる手順を扱う。
+    </p>
+  </div>
+  <p class="lead">
+    全節を通して、解説ページ § 1 の次のプログラムを使う。例とする言語は、整数・真偽値・変数・条件分岐・繰り返し・出力だけを持つ小さな言語で、このプログラムを入力すると <code>15</code> を出力する。
+    このページには、解説ページの言語仕様どおりに作った小さな処理系が組み込んであり、各節の例はこのプログラムをその処理系に通して見せる。
+  </p>
+  <pre class="src" id="s0-src"></pre>
+  <p class="lead">話は次の順に進む。各節は、要点を先に書き、動く例で確かめ、例から分かることを一行で締める。</p>
+  <ol class="flow">
+    <li><a href="#s1">部品のつなぎ目</a></li><li class="arrow">→</li>
+    <li><a href="#s2">言語仕様の四つの層</a></li><li class="arrow">→</li>
+    <li><a href="#s3">段階をつなぐデータ</a></li><li class="arrow">→</li>
+    <li><a href="#s4">縦に足す</a></li><li class="arrow">→</li>
+    <li><a href="#s5">実行の方式</a></li><li class="arrow">→</li>
+    <li><a href="#s6">テスト</a></li><li class="arrow">→</li>
+    <li><a href="#s7">レポート</a></li>
+  </ol>
+</section>
+
+<!-- ============ 1 ============ -->
+<section id="s1">
+  <h2><span class="num">1</span>部品が動いても処理系は動かない</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      処理系は、ソースコードを 字句解析 → 構文解析 → 意味解析 → 実行 の順に通す。前の段階が作ったデータを次の段階が読むので、隣り合う段階は、受け渡すデータの形について同じ<strong>取り決め</strong>を持っていなければならない。
+    </p>
+    <p>
+      各部品の単体テストは、その部品自身の想定で書かれるため、想定が食い違っていても通過する。
+      誤りは部品の中ではなく、部品の間の取り決めにある。段階ごとの正しさと、つないだ全体の正しさは別の事柄である。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">取り決めを選ぶと、四つの部品の想定と単体テストの結果、例のプログラムを通しで実行した結果が出る。食い違った想定を強調する。</p>
+    <div class="controls" role="group" aria-label="段階の間の取り決め">
+      <button type="button" class="chip" data-s1="agree" aria-pressed="true">取り決めどおり</button>
+      <button type="button" class="chip" data-s1="kind" aria-pressed="false">+ の種別名が食い違う</button>
+      <button type="button" class="chip" data-s1="order" aria-pressed="false">二項演算の子の順序が食い違う</button>
+    </div>
+    <div id="s1-stages"></div>
+    <p class="msg" id="s1-msg" aria-live="polite"></p>
+    <p class="note-src">二つの食い違いは解説ページの図 1-1 のもの。単体テストの中身と誤りの文面（「段階で拒否（行:列 内容）」の形）は、このページの処理系が出したもので、解説ページには無い。</p>
+  </div>
+  <p class="takeaway">どちらの食い違いでも、四つの単体テストはすべて通過し、例のプログラムは途中で止まる。食い違いは、つないで初めて表に出る。</p>
+  <p class="more"><a href="class14_独自プログラミング言語の設計と実装.html#s1">詳しい説明（1 節）</a></p>
+</section>
+
+<!-- ============ 2 ============ -->
+<section id="s2">
+  <h2><span class="num">2</span>言語仕様を字句・文法・型規則で定める</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      処理系を書く前に、受け付ける言語を <span class="term">言語仕様</span><span class="en">(language specification)</span> として文書に書く。
+      仕様は処理の段階に合わせて四つの層に分け、各層が対応する段階の拠り所（テストの期待値の出どころ）になる。
+    </p>
+    <ul>
+      <li>字句規則（正規表現）は、字句解析の拠り所になる</li>
+      <li>文法（EBNF）は、構文解析の拠り所になる。演算子の優先順位も規則の階層で文法に書く（<code>2 + 3 * 4</code> は <code>14</code>）</li>
+      <li>型規則（規則の一覧）は、意味解析の拠り所になる</li>
+      <li>実行の意味（文章・評価手順）は、実行の拠り所になる</li>
+    </ul>
+    <p>
+      決め残した層の振る舞いは、実装の都合で決まってしまう。<strong>仕様は「何を選ばなかったか」も含めて明記する。</strong>
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">層を選ぶと、その層の規則が例のプログラムのどこをどう決めているかが出る。強調した行がその層の規則で決まる部分である。</p>
+    <div class="controls" role="group" aria-label="言語仕様の層">
+      <button type="button" class="chip" data-s2="lex" aria-pressed="true">字句規則</button>
+      <button type="button" class="chip" data-s2="gram" aria-pressed="false">文法</button>
+      <button type="button" class="chip" data-s2="type" aria-pressed="false">型規則</button>
+      <button type="button" class="chip" data-s2="sem" aria-pressed="false">実行の意味</button>
+    </div>
+    <div class="stage"><pre class="src" id="s2-src"></pre></div>
+    <div class="layer" id="s2-panel" aria-live="polite"></div>
+  </div>
+  <p class="takeaway">例のプログラムの振る舞いは、四つの層の規則だけで決まる。どの層を欠いても、その部分は実装した人の判断で決まってしまう。</p>
+  <p class="more"><a href="class14_独自プログラミング言語の設計と実装.html#s2">詳しい説明（2 節）</a></p>
+</section>
+
+<!-- ============ 3 ============ -->
+<section id="s3">
+  <h2><span class="num">3</span>段階をつなぐデータ — トークン列・AST・記号表</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      段階と段階の間で受け渡すデータの取り決めを <span class="term">インタフェース</span><span class="en">(interface)</span> と呼ぶ。言語仕様と同じく、実装の前に決めて書き出す。
+    </p>
+    <ul>
+      <li><strong>トークン列</strong> — 字句解析が作り、構文解析が読む。各トークンは 種別・字面・位置 を持つ。空白と改行は字句解析で捨てるので、位置を記録できるのは字句解析だけである</li>
+      <li><span class="term">抽象構文木</span><span class="en">(AST)</span> — 構文解析が作り、意味解析と実行が読む。節点の種類ごとに子の名前と順序を決める。括弧や <code>do</code>・<code>end</code> は節点にならず、木の形に移る</li>
+      <li><span class="term">記号表</span><span class="en">(symbol table)</span> — 意味解析が作り、意味解析が読む。名前と型を結び付け、実行の前に一度だけ作る</li>
+      <li><span class="term">環境</span><span class="en">(environment)</span> — 実行が作り、実行が読む。名前と現在の値を結び付け、実行の進行に伴って書き換わる</li>
+    </ul>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">「次の段階へ」で、例のプログラムを 1 段階ずつ進める。強調した段階が、前段から受け取ったものを読み、次へ渡すものを作る。</p>
+    <div class="controls">
+      <button type="button" class="chip" id="s3-next">次の段階へ</button>
+      <button type="button" class="chip" id="s3-reset">最初から</button>
+    </div>
+    <div class="strip" id="s3-strip" aria-hidden="true"></div>
+    <div class="stage" id="s3-view"></div>
+    <p class="msg" id="s3-msg" aria-live="polite"></p>
+    <p class="note-src">5 行目の位置は解説ページの図 3-2 のもの。それ以外の行の位置と、記号表の「宣言した位置」は、このページが同じ数え方で求めたもの。</p>
+  </div>
+  <p class="takeaway">記号表の <code>i</code> は最後まで <code>int</code> だが、環境の <code>i</code> は 1 から 6 まで変わる。同じ名前を鍵とする表でも、解析時の表と実行時の表は別物である。</p>
+  <p class="more"><a href="class14_独自プログラミング言語の設計と実装.html#s3">詳しい説明（3 節）</a></p>
+</section>
+
+<!-- ============ 4 ============ -->
+<section id="s4">
+  <h2><span class="num">4</span>最小構成から機能を縦に足す</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      実装は全体を一度に書かない。まず <code>print 42</code> だけを受け付ける処理系を、字句解析から実行までの全段階で通しで動かす。
+      全段階を貫いて動くこの最小の処理系を <span class="term">ウォーキングスケルトン</span><span class="en">(walking skeleton)</span> と呼ぶ。
+      そこに機能を一つずつ、全段階に加えていく（縦に作る）。段階ごとに全機能を仕上げてから次の段階へ移る進め方（横に作る）と比べると、作業の総量は同じだが、<strong>処理系が初めて通しで動く時点</strong>が違う。仕様は全体を先に決め、実装は縦に足す。
+    </p>
+    <p>
+      演算子を足すときは、<code>&lt;arith&gt; ::= &lt;arith&gt; "-" &lt;term&gt;</code> のように右辺の先頭に左辺が現れる <span class="term">左再帰</span><span class="en">(left recursion)</span> の規則を、そのまま再帰下降の関数にしない（終わらない再帰になる）。
+      繰り返しの形に書き換え、それまでの木を左の子に置いて左結合を保つ（<code>9 - 4 - 1</code> は <code>(9 - 4) - 1 = 4</code>）。右再帰に書き換えると <code>9 - (4 - 1) = 6</code> になる（§ 6 のテスト assoc）。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">作り終えたセルの数を動かすと、二つの進め方で、どの機能まで通しで動くかが出る。セルの番号は作る順番、行は加える機能、列は手を入れる段階である（解説ページの表 4-1・図 4-2）。</p>
+    <div class="controls">
+      <label class="lbl" for="s4-n">作り終えたセルの数</label>
+      <input type="range" id="s4-n" min="0" max="20" value="4">
+      <output id="s4-out" for="s4-n" class="mono">4</output>
+    </div>
+    <div class="stage"><div class="grids" id="s4-grids"></div></div>
+    <p class="msg" id="s4-msg" aria-live="polite"></p>
+  </div>
+  <p class="takeaway">縦に作れば 4 番目で整数一つの出力が通しで動き、以後 4 セルごとに通しで動く機能が一つ増える。横に作ると 16 番目まで一度も通しで動かず、その間、段階の間の食い違いは表に出ない。</p>
+  <p class="more"><a href="class14_独自プログラミング言語の設計と実装.html#s4">詳しい説明（4 節）</a></p>
+</section>
+
+<!-- ============ 5 ============ -->
+<section id="s5">
+  <h2><span class="num">5</span>実行の方式 — 木を辿る評価と命令列の生成</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>意味解析を通った AST を実行する方式は二つある。</p>
+    <ul>
+      <li><span class="term">木構造インタプリタ</span><span class="en">(tree-walking interpreter)</span> — 節点の種類ごとに評価の手順を書き、子について同じ手順を呼ぶ。手順が、仕様の「実行の意味」をほぼそのまま写したものになる</li>
+      <li>命令列の生成 — AST を、値を積み上げる表（スタック）を一つだけ持つ <span class="term">スタック機械</span><span class="en">(stack machine)</span> の命令列に変えて実行する。二項演算の節点は、左の子の命令、右の子の命令、自分の演算命令の順に出す（<span class="term">後行順</span><span class="en">(post-order)</span>）。演算命令を実行する時点で、二つの値がスタックの上端に揃っている</li>
+    </ul>
+    <p>
+      <code>SUB</code> は下にあった値から上にあった値を引くので、左右の子の順を誤ると <code>10 - 4</code> が <code>4 - 10 = -6</code> になる。
+      まず評価器で処理系を完成させれば、<strong>評価器の出力を命令列の実行結果の正解として使える</strong>。同じ入力を二つの実装に与えて結果を比べる確認を <span class="term">差分テスト</span><span class="en">(differential testing)</span> と呼ぶ。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">例のプログラムから生成した命令列を、1 命令ずつ実行する。スタックは右端が上端である。下の表は、木を辿る評価器で同じプログラムを実行したときの環境（図 3-5）と、命令列が <code>L1</code> に入るときの変数を並べる。</p>
+    <div class="controls">
+      <button type="button" class="chip" id="s5-prev" aria-label="1 命令戻る">◀</button>
+      <input type="range" id="s5-k" min="0" max="75" value="0" aria-label="実行した命令の数">
+      <button type="button" class="chip" id="s5-nextb" aria-label="1 命令進める">▶</button>
+      <output id="s5-out" for="s5-k" class="mono lbl"></output>
+    </div>
+    <div class="vm">
+      <div class="stage"><ol class="code mono" id="s5-code"></ol></div>
+      <div>
+        <p class="sublab">スタック</p>
+        <div class="stack" id="s5-stack"></div>
+        <p class="sublab">変数</p>
+        <div id="s5-vars"></div>
+        <p class="sublab">出力</p>
+        <div id="s5-print" class="mono"></div>
+      </div>
+    </div>
+    <p class="msg" id="s5-msg" aria-live="polite"></p>
+    <div class="stage" id="s5-cmp"></div>
+    <p class="note-src">命令列とスタックの変化は解説ページの命令列・図 5-3 のもの。各命令の「生成元」の説明は、このページで加えたもの。</p>
+  </div>
+  <p class="takeaway">命令列で実行しても、<code>L1</code> に入るたびの (i, sum) は評価器の環境と一致し、出力はどちらも 15 になる。どの文も、実行し終えるとスタックは空に戻る。</p>
+  <p class="more"><a href="class14_独自プログラミング言語の設計と実装.html#s5">詳しい説明（5 節）</a></p>
+</section>
+
+<!-- ============ 6 ============ -->
+<section id="s6">
+  <h2><span class="num">6</span>テスト — 段階ごとの確認と全体の確認</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      テストは二層で行う。段階ごとのテストは誤りの箇所を絞り込むため、ソースコードを入れて最終的な出力を確かめる <span class="term">エンドツーエンドテスト</span><span class="en">(end-to-end test)</span> は段階の間の食い違いを見つけるためにあり、一方で他方を置き換えられない。
+    </p>
+    <ul>
+      <li>誤ったプログラムを正しく拒否することも仕様の一部である。拒否すべき例には、<strong>どの段階で拒否されるべきか</strong>も期待値として書く（未宣言の名前は意味解析、0 による除算は実行）</li>
+      <li>機能を足すたびに、それまでのテストをすべて流し直す（<span class="term">回帰テスト</span><span class="en">(regression test)</span>）</li>
+      <li>期待値は処理系の出力を写さず、言語仕様から手で求める</li>
+    </ul>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">算術式の解析の書き方を切り替えると、五つのテストを全部流し直した結果が出る。期待値の列は、どれも仕様から手で求めたものである。</p>
+    <div class="controls" role="group" aria-label="算術式の解析の書き方">
+      <button type="button" class="chip" data-s6="loop" aria-pressed="true">繰り返しの形（左結合）</button>
+      <button type="button" class="chip" data-s6="right" aria-pressed="false">比較を加えたときに右再帰に書き直した</button>
+    </div>
+    <div class="table-scroll" id="s6-table"></div>
+    <pre class="report" id="s6-report" aria-live="polite"></pre>
+    <p class="note-src">テスト名と、assoc の式・期待値は解説ページのもの。precedence の中身（<code>print 2 + 3 * 4</code> → 14）と、assoc を <code>print 9 - 4 - 1</code> と書いた形は、このページで選んだもの。</p>
+  </div>
+  <p class="takeaway">比較を足しただけのつもりでも、以前のテスト assoc が 期待 4 ／ 実際 6 で失敗する。以前のテストを流し直さなければ、この誤りは見つからない。</p>
+  <p class="more"><a href="class14_独自プログラミング言語の設計と実装.html#s6">詳しい説明（6 節）</a></p>
+</section>
+
+<!-- ============ 7 ============ -->
+<section id="s7">
+  <h2><span class="num">7</span>レポートにまとめる観点</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      レポートは、読み手が処理系を動かさずに、言語の仕様・処理系の構造・正しさの根拠を把握できるように書く。
+      観点は 言語仕様・処理系の設計・実装の経過・テスト・考察 で、作業の途中で作った文書（字句規則の表、EBNF、型規則の表、トークンの種別と AST の節点の一覧、表 4-1 のような計画表、テストの一覧）がそのまま材料になる。
+    </p>
+    <p>
+      考察に書くのは感想や苦労ではなく<strong>設計判断</strong>である。選んだ案を、選ばなかった案・得たもの・限界と並べて書く。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">図で見る</span>
+    <p class="how">例とする言語の「変数の有効範囲はプログラム全体で一つ」という判断を、考察の形に並べたもの（解説ページ § 7 の例）。</p>
+    <div class="table-block">
+      <p class="table-caption">表　考察に並べる項目と、有効範囲の判断での中身。</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>項目</th><th>有効範囲の判断では</th></tr></thead>
+          <tbody>
+            <tr><td>選んだ案</td><td>変数の有効範囲をプログラム全体で一つにする</td></tr>
+            <tr><td>選ばなかった案</td><td>ブロックごとに有効範囲を設ける</td></tr>
+            <tr><td>得たもの</td><td>記号表が単純な表一つで済んだ</td></tr>
+            <tr><td>限界</td><td><code>while</code> の本体で宣言した変数が外から見えてしまう</td></tr>
+            <tr><td>限界を解消するには</td><td>記号表を入れ子にする</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <p class="takeaway">限界を書くことは減点の理由ではなく、仕様と実装を正確に把握していることの証拠である。</p>
+  <p class="more"><a href="class14_独自プログラミング言語の設計と実装.html#s7">詳しい説明（7 節）</a></p>
+</section>
+
+<!-- ============ 8 ============ -->
+<section id="s8">
+  <h2><span class="num">8</span>まとめ</h2>
+  <ul>
+    <li>段階ごとに正しい部品を並べても、処理系にはならない。食い違いは部品の間の取り決めに生じ、つないで初めて表に出る。</li>
+    <li>言語仕様は 字句規則・文法・型規則・実行の意味 の四層に分けて実装の前に書き、各層が対応する段階の拠り所になる。優先順位は文法の階層で表し、選ばなかった事柄も書く。</li>
+    <li>段階の間のデータも実装の前に決めて書く。トークン列は字句解析が作り構文解析が読み、種別・字面・位置を持つ。AST は構文解析が作り、括弧を持たずに構造を木の形で表す。記号表は解析時に型を、環境は実行時に値を記録する。</li>
+    <li>全段階を貫く最小の処理系から始め、機能を一つずつ全段階に足す。仕様は全体を先に決め、実装は縦に足す。左再帰は繰り返しに書き換えて左結合を保つ。</li>
+    <li>木を辿る評価は仕様に直接対応し、命令列は AST を後行順に辿って得る。評価器を先に完成させ、その出力を命令列の正解として使う（差分テスト）。</li>
+    <li>段階ごとのテストと全体のテストを併用し、拒否すべきプログラムは拒否すべき段階とともに用意する。機能を足すたびに全テストを流し直し、期待値は仕様から手で求める。</li>
+    <li>レポートの考察には、設計判断を、選ばなかった案と限界とともに書く。</li>
+  </ul>
+</section>
+
+<footer class="doc-foot">
+  コンパイラ／独自プログラミング言語の設計と実装 — 要点と動く例<br>
+  <img class="crest" src="assets/kousho.svg" alt="" aria-hidden="true">弓削商船高等専門学校 情報工学科 5年 後期 ― 担当: 瀬尾敦生
+</footer>
+
+</div>
+
+<!-- Logic only: no DOM access. CHECKS run when the page is opened with #check. -->
+<script id="logic">
+const Logic = (() => {
+  // The example program of section 1 of the parent page.
+  const SUM_SRC = [
+    "# 1 から 5 までの和を求める",
+    "let i = 1",
+    "let sum = 0",
+    "while i < 6 do",
+    "  sum = sum + i",
+    "  i = i + 1",
+    "end",
+    "print sum",
+  ].join("\n");
+
+  // ---------------------------------------------------------------- lexical rules (table 2-2)
+  const KEYWORDS = ["let", "if", "then", "else", "while", "do", "end", "print", "true", "false"];
+  // "==" before "=" gives the longest match among the symbols.
+  const SYMBOLS = [["==", "EQ"], ["+", "PLUS"], ["-", "MINUS"], ["*", "STAR"], ["/", "SLASH"],
+                   ["<", "LT"], ["=", "ASSIGN"], ["(", "LPAR"], [")", "RPAR"]];
+
+  // Every rejection is thrown as { stage, line, col, msg }.
+  function fail(stage, at, msg) { throw { stage, line: at.line, col: at.col, msg }; }
+  const isLangError = (e) => e !== null && typeof e === "object" && "stage" in e && "msg" in e;
+  const errText = (e) => `${e.stage}で拒否（${e.line}:${e.col} ${e.msg}）`;
+
+  function lex(src) {
+    const toks = [];
+    let i = 0, line = 1, col = 1;
+    const step = () => { if (src[i] === "\n") { line++; col = 1; } else col++; i++; };
+    while (i < src.length) {
+      const c = src[i];
+      if (/\s/.test(c)) { step(); continue; }
+      if (c === "#") { while (i < src.length && src[i] !== "\n") step(); continue; }
+      const rest = src.slice(i), at = { line, col };
+      let text = null, kind = null, m;
+      if ((m = /^[0-9]+/.exec(rest))) { text = m[0]; kind = "INT"; }
+      else if ((m = /^[a-z][a-z0-9]*/.exec(rest))) { text = m[0]; kind = KEYWORDS.includes(text) ? text.toUpperCase() : "IDENT"; }
+      else { const s = SYMBOLS.find(([t]) => rest.startsWith(t)); if (s) [text, kind] = s; }
+      if (!kind) fail("字句解析", at, `「${c}」に一致する字句規則がない`);
+      toks.push({ kind, text, line: at.line, col: at.col });
+      for (let k = 0; k < text.length; k++) step();
+    }
+    toks.push({ kind: "EOF", text: "", line, col });
+    return toks;
+  }
+  const tokStr = (t) => (t.kind === "INT" || t.kind === "IDENT" ? `${t.kind}(${t.text})` : t.kind);
+  const kindsOf = (src) => lex(src).filter((t) => t.kind !== "EOF").map(tokStr).join(" ");
+
+  // ---------------------------------------------------------------- AST
+  // A binary node keeps its children in an array; the order is the agreement
+  // between the maker and the readers ("olr" = operator, left, right).
+  const ORDER = { olr: ["op", "left", "right"], lor: ["left", "op", "right"] };
+  function makeBin(at, op, left, right, order = "olr") {
+    const parts = { op, left, right };
+    return { type: "Bin", kids: ORDER[order].map((k) => parts[k]), line: at.line, col: at.col };
+  }
+  function binParts(n, order = "olr") {
+    const p = {};
+    ORDER[order].forEach((k, i) => (p[k] = n.kids[i]));
+    return p;
+  }
+
+  // ---------------------------------------------------------------- grammar (EBNF of section 2)
+  // opt.plusKind: the kind name the parser expects for "+".
+  // opt.arith: "loop" (iteration, left-associative) or "right" (right recursion, figure 4-4).
+  const describe = (t) => (t.kind === "EOF" ? "入力の終わり" : `${t.kind}（${t.text}）`);
+  function parse(toks, opt = {}) {
+    const ADD = { [opt.plusKind || "PLUS"]: "+", MINUS: "-" };
+    const MUL = { STAR: "*", SLASH: "/" };
+    const CMP = { LT: "<", EQ: "==" };
+    let p = 0;
+    const peek = () => toks[p];
+    const take = () => toks[p++];
+    function expect(kind, what) {
+      const t = peek();
+      if (t.kind !== kind) fail("構文解析", t, `${what}が要るところに ${describe(t)} がある`);
+      return take();
+    }
+    function block(stops) {
+      const out = [];
+      while (!stops.includes(peek().kind)) {
+        if (peek().kind === "EOF") fail("構文解析", peek(), "end が要るところに入力の終わりがある");
+        out.push(stmt());
+      }
+      return out;
+    }
+    function stmt() {
+      const t = peek(), first = p, at = { line: t.line, col: t.col, first };
+      if (t.kind === "LET") {
+        take();
+        const id = expect("IDENT", "名前（IDENT）");
+        expect("ASSIGN", "=（ASSIGN）");
+        return { type: "Let", name: id.text, expr: expr(), ...at, nameAt: { line: id.line, col: id.col } };
+      }
+      if (t.kind === "IDENT") { take(); expect("ASSIGN", "=（ASSIGN）"); return { type: "Assign", name: t.text, expr: expr(), ...at }; }
+      if (t.kind === "PRINT") { take(); return { type: "Print", expr: expr(), ...at }; }
+      if (t.kind === "IF") {
+        take();
+        const cond = expr();
+        expect("THEN", "then");
+        const then = block(["ELSE", "END"]);
+        let other = [];
+        if (peek().kind === "ELSE") { take(); other = block(["END"]); }
+        const e = expect("END", "end");
+        return { type: "If", cond, then, other, ...at, endLine: e.line };
+      }
+      if (t.kind === "WHILE") {
+        take();
+        const cond = expr();
+        expect("DO", "do");
+        const body = block(["END"]);
+        const e = expect("END", "end");
+        return { type: "While", cond, body, ...at, endLine: e.line };
+      }
+      fail("構文解析", t, `${describe(t)}では文を始められない`);
+    }
+    function expr() {
+      const l = arith(), t = peek();
+      if (t.kind in CMP) { take(); return makeBin(t, CMP[t.kind], l, arith()); }
+      return l;
+    }
+    function arith() {
+      if (opt.arith === "right") {
+        const l = term(), t = peek();
+        if (t.kind in ADD) { take(); return makeBin(t, ADD[t.kind], l, arith()); }
+        return l;
+      }
+      let left = term();
+      while (peek().kind in ADD) { const t = take(); left = makeBin(t, ADD[t.kind], left, term()); }
+      return left;
+    }
+    function term() {
+      let left = factor();
+      while (peek().kind in MUL) { const t = take(); left = makeBin(t, MUL[t.kind], left, factor()); }
+      return left;
+    }
+    function factor() {
+      const t = peek(), at = { line: t.line, col: t.col };
+      if (t.kind === "INT") { take(); return { type: "Int", value: Number(t.text), ...at }; }
+      if (t.kind === "TRUE" || t.kind === "FALSE") { take(); return { type: "Bool", value: t.kind === "TRUE", ...at }; }
+      if (t.kind === "IDENT") { take(); return { type: "Var", name: t.text, ...at }; }
+      if (t.kind === "LPAR") { take(); const e = expr(); expect("RPAR", ")（RPAR）"); return e; }
+      fail("構文解析", t, `式が要るところに ${describe(t)} がある`);
+    }
+    const body = block(["EOF"]);
+    return { type: "Program", body, line: 1, col: 1 };
+  }
+  const parseExpr = (text, opt) => parse(lex(`print ${text}`), opt).body[0].expr;
+
+  function sexp(e) {
+    if (e.type === "Int" || e.type === "Bool") return String(e.value);
+    if (e.type === "Var") return e.name;
+    const { op, left, right } = binParts(e);
+    return `(${op} ${sexp(left)} ${sexp(right)})`;
+  }
+  function stmtText(s) {
+    if (s.type === "Let") return `let ${s.name} ${sexp(s.expr)}`;
+    if (s.type === "Assign") return `代入 ${s.name} ${sexp(s.expr)}`;
+    if (s.type === "Print") return `print ${sexp(s.expr)}`;
+    if (s.type === "While") return `while ${sexp(s.cond)} [${s.body.map(stmtText).join(" ; ")}]`;
+    return `if ${sexp(s.cond)} [${s.then.map(stmtText).join(" ; ")}] [${s.other.map(stmtText).join(" ; ")}]`;
+  }
+  const programText = (ast) => ast.body.map(stmtText).join(" | ");
+  function allStmts(list, out = []) {
+    for (const s of list) {
+      out.push(s);
+      if (s.type === "While") allStmts(s.body, out);
+      if (s.type === "If") { allStmts(s.then, out); allStmts(s.other, out); }
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- typing rules (table 2-3)
+  // Annotates every expression node with .ty and returns the symbol table.
+  function check(ast) {
+    const table = new Map();
+    function ty(e) {
+      if (e.type === "Int") return (e.ty = "int");
+      if (e.type === "Bool") return (e.ty = "bool");
+      if (e.type === "Var") {
+        const s = table.get(e.name);
+        if (!s) fail("意味解析", e, `未宣言の名前 ${e.name}`);
+        return (e.ty = s.type);
+      }
+      const { op, left, right } = binParts(e);
+      const a = ty(left), b = ty(right);
+      if (op === "==") {
+        if (a !== b) fail("意味解析", e, `== の両辺の型が異なる（${a} と ${b}）`);
+        return (e.ty = "bool");
+      }
+      if (a !== "int" || b !== "int") fail("意味解析", e, `${op} の両辺は int でなければならない（${a} ${op} ${b}）`);
+      return (e.ty = op === "<" ? "bool" : "int");
+    }
+    function st(s) {
+      if (s.type === "Let") {
+        const t = ty(s.expr);
+        if (table.has(s.name)) fail("意味解析", s.nameAt, `${s.name} の二重宣言`);
+        table.set(s.name, { type: t, line: s.nameAt.line, col: s.nameAt.col });
+      } else if (s.type === "Assign") {
+        const d = table.get(s.name);
+        if (!d) fail("意味解析", s, `未宣言の名前 ${s.name}`);
+        const t = ty(s.expr);
+        if (t !== d.type) fail("意味解析", s, `${s.name} は ${d.type} 型だが、代入する値は ${t} 型`);
+      } else if (s.type === "Print") {
+        ty(s.expr);
+      } else {
+        const t = ty(s.cond);
+        if (t !== "bool") fail("意味解析", s.cond, `条件式の型が bool でなく ${t}`);
+        (s.type === "If" ? [...s.then, ...s.other] : s.body).forEach(st);
+      }
+    }
+    ast.body.forEach(st);
+    return table;
+  }
+
+  // ---------------------------------------------------------------- execution semantics (tree-walking)
+  // opt.evalOrder: the order in which the evaluator takes a binary node's children.
+  function run(ast, opt = {}, init = {}) {
+    const order = opt.evalOrder || "olr";
+    const env = new Map(Object.entries(init)), out = [], loops = [];
+    const snap = () => Object.fromEntries(env);
+    function ev(e) {
+      if (e.type === "Int" || e.type === "Bool") return e.value;
+      if (e.type === "Var") return env.get(e.name);
+      const { op, left, right } = binParts(e, order);
+      if (left === null || typeof left !== "object") fail("実行", e, `左の子として受け取った「${left}」は式でない`);
+      const a = ev(left), b = ev(right);
+      switch (op) {
+        case "+": return a + b;
+        case "-": return a - b;
+        case "*": return a * b;
+        case "/": if (b === 0) fail("実行", e, "0 による除算"); return Math.trunc(a / b);
+        case "<": return a < b;
+        case "==": return a === b;
+      }
+      fail("実行", e, "知らない演算子");
+    }
+    function ex(s) {
+      if (s.type === "Let" || s.type === "Assign") env.set(s.name, ev(s.expr));
+      else if (s.type === "Print") out.push(String(ev(s.expr)));
+      else if (s.type === "If") (ev(s.cond) === true ? s.then : s.other).forEach(ex);
+      else {
+        const rec = { line: s.line, states: [snap()], conds: 0 };
+        loops.push(rec);
+        for (;;) {
+          rec.conds++;
+          if (ev(s.cond) !== true) break;
+          s.body.forEach(ex);
+          rec.states.push(snap());
+          if (rec.states.length > 10000) fail("実行", s, "繰り返しが 10000 回を超えた");
+        }
+      }
+    }
+    ast.body.forEach(ex);
+    return { out, env: snap(), loops };
+  }
+
+  // Source text to output, stage by stage. The first rejection stops it.
+  function compileAndRun(src, opt = {}) {
+    const r = { tokens: null, ast: null, table: null, run: null, out: null, error: null };
+    try {
+      r.tokens = lex(src);
+      r.ast = parse(r.tokens, opt);
+      r.table = check(r.ast);
+      r.run = run(r.ast, opt);
+      r.out = r.run.out;
+    } catch (e) {
+      if (!isLangError(e)) throw e;
+      r.error = e;
+    }
+    return r;
+  }
+
+  // ---------------------------------------------------------------- stack machine (section 5)
+  const OPNAME = { "+": "ADD", "-": "SUB", "*": "MUL", "/": "DIV", "<": "LT", "==": "EQ" };
+  // opt.swap: emit the right child before the left one (the mistake of section 5).
+  function gen(ast, opt = {}) {
+    const code = [], labels = {};
+    let nl = 0, pending = [];
+    const emit = (op, arg, from, line) => { code.push({ op, arg, from, line, labels: pending }); pending = []; };
+    const place = (L) => { labels[L] = code.length; pending.push(L); };
+    function ge(e, role, line) {
+      if (e.type === "Int" || e.type === "Bool") return emit("PUSH", e.value, `${role} ${e.value}`, line);
+      if (e.type === "Var") return emit("LOAD", e.name, `${role} ${e.name}`, line);
+      const { op, left, right } = binParts(e);
+      const kids = [[left, `${op} の左の子`], [right, `${op} の右の子`]];
+      (opt.swap ? kids.reverse() : kids).forEach(([k, r]) => ge(k, r, line));
+      emit(OPNAME[op], undefined, `${op} の節点（左右の子の命令の後）`, line);
+    }
+    function gs(s) {
+      if (s.type === "Let" || s.type === "Assign") {
+        ge(s.expr, "右辺", s.line);
+        emit("STORE", s.name, `${s.type === "Let" ? "let 文" : "代入文"}の名前 ${s.name}`, s.line);
+      } else if (s.type === "Print") {
+        ge(s.expr, "print の式", s.line);
+        emit("PRINT", undefined, "print 文", s.line);
+      } else if (s.type === "While") {
+        const L1 = "L" + ++nl, L2 = "L" + ++nl;
+        place(L1);
+        ge(s.cond, "while の条件", s.line);
+        emit("JUMP_IF_FALSE", L2, `while の条件が偽なら ${L2}（while の次の文）へ`, s.line);
+        s.body.forEach(gs);
+        emit("JUMP", L1, `本体の後で条件の ${L1} へ戻る`, s.endLine);
+        place(L2);
+      } else {
+        const L1 = "L" + ++nl, L2 = "L" + ++nl;
+        ge(s.cond, "if の条件", s.line);
+        emit("JUMP_IF_FALSE", L1, `if の条件が偽なら ${L1}（偽の場合の文）へ`, s.line);
+        s.then.forEach(gs);
+        emit("JUMP", L2, `偽の場合の文を飛び越して ${L2} へ`, s.endLine);
+        place(L1);
+        s.other.forEach(gs);
+        place(L2);
+      }
+    }
+    ast.body.forEach(gs);
+    return { code, labels };
+  }
+  const insText = (ins) => `${ins.op}${ins.arg === undefined ? "" : " " + ins.arg}`;
+  const listing = (prog) => prog.code.map((ins) => (ins.labels.length ? ins.labels.join(" ") + ": " : "") + insText(ins));
+  // Instructions of one expression (figure 5-2, question 5-1).
+  function exprCode(text, opt) {
+    const prog = gen(parse(lex(`print ${text}`)), opt);
+    prog.code.pop(); // drop PRINT
+    return prog;
+  }
+
+  const fmt = (v) => String(v);
+  const SYM = { ADD: "+", SUB: "-", MUL: "*", DIV: "/", LT: "<", EQ: "==" };
+  function vm(prog) {
+    const { code, labels } = prog;
+    const stack = [], vars = {}, out = [], steps = [];
+    let pc = 0;
+    while (pc < code.length) {
+      const ins = code[pc];
+      let next = pc + 1, pushed = false, wrote = null, note;
+      switch (ins.op) {
+        case "PUSH": stack.push(ins.arg); pushed = true; note = `${fmt(ins.arg)} を積む`; break;
+        case "LOAD": stack.push(vars[ins.arg]); pushed = true; note = `変数 ${ins.arg} の値 ${fmt(vars[ins.arg])} を積む`; break;
+        case "STORE": { const v = stack.pop(); vars[ins.arg] = v; wrote = ins.arg; note = `一つ取り出した ${fmt(v)} を変数 ${ins.arg} に記録する`; break; }
+        case "PRINT": { const v = stack.pop(); out.push(fmt(v)); note = `一つ取り出した ${fmt(v)} を出力する`; break; }
+        case "JUMP": next = labels[ins.arg]; note = `${ins.arg} へ移る`; break;
+        case "JUMP_IF_FALSE": {
+          const v = stack.pop();
+          if (v === false) next = labels[ins.arg];
+          note = v === false ? `取り出した値が false なので ${ins.arg} へ移る` : `取り出した値が ${fmt(v)} なので次の命令へ進む`;
+          break;
+        }
+        default: {
+          const b = stack.pop(), a = stack.pop();
+          let r;
+          switch (ins.op) {
+            case "ADD": r = a + b; break;
+            case "SUB": r = a - b; break;
+            case "MUL": r = a * b; break;
+            case "DIV": if (b === 0) fail("実行", { line: ins.line, col: 0 }, "0 による除算"); r = Math.trunc(a / b); break;
+            case "LT": r = a < b; break;
+            case "EQ": r = a === b; break;
+          }
+          stack.push(r);
+          pushed = true;
+          note = typeof r === "boolean"
+            ? `下の ${fmt(a)} と上の ${fmt(b)} を取り出す。${fmt(a)} ${SYM[ins.op]} ${fmt(b)} は ${fmt(r)} なので ${fmt(r)} を積む`
+            : `下の ${fmt(a)} と上の ${fmt(b)} を取り出し、${fmt(a)} ${SYM[ins.op]} ${fmt(b)} = ${fmt(r)} を積む`;
+        }
+      }
+      steps.push({ pc, next, stack: stack.slice(), vars: { ...vars }, out: out.slice(), pushed, wrote, note });
+      pc = next;
+      if (steps.length > 5000) throw new Error("too many steps");
+    }
+    return { steps, out };
+  }
+  const stackTrace = (prog) => vm(prog).steps.map((s) => s.stack.map(fmt).join(" "));
+
+  // ---------------------------------------------------------------- section 1: interface agreements
+  const CONTRACTS = {
+    agree: { plusKind: "PLUS", evalOrder: "olr" },
+    kind: { plusKind: "ADD", evalOrder: "olr" },   // figure 1-1, upper row
+    order: { plusKind: "PLUS", evalOrder: "lor" }, // figure 1-1, lower row
+  };
+  const ORDER_JA = { olr: "演算子・左・右", lor: "左・演算子・右" };
+  // Each part's own unit test, written from that part's own assumption.
+  function unitTests(c) {
+    const t = (kind, text) => ({ kind, text, line: 1, col: 1 });
+    const lexOk = kindsOf("sum + i") === "IDENT(sum) PLUS IDENT(i)";
+    const own = [t("PRINT", "print"), t("IDENT", "sum"), t(c.plusKind, "+"), t("IDENT", "i"), t("EOF", "")];
+    const parseOk = sexp(parse(own, c).body[0].expr) === "(+ sum i)";
+    const semAst = parse(lex("let sum = 1\nlet i = 2\nprint sum + i"));
+    check(semAst);
+    const semOk = semAst.body[2].expr.ty === "int";
+    const at = { line: 1, col: 1 };
+    const node = makeBin(at, "+", { type: "Var", name: "sum", ...at }, { type: "Var", name: "i", ...at }, c.evalOrder);
+    const evalOk = run({ type: "Program", body: [{ type: "Print", expr: node, ...at }] }, c, { sum: 1, i: 2 }).out[0] === "3";
+    return [
+      { stage: "字句解析", makes: "トークン列を作る",
+        assume: [{ text: "+ に種別 PLUS を付ける", bad: false }],
+        test: "sum + i → IDENT PLUS IDENT", ok: lexOk },
+      { stage: "構文解析", makes: "トークン列を読み、AST を作る",
+        assume: [{ text: `+ の種別は ${c.plusKind}`, bad: c.plusKind !== "PLUS" },
+                 { text: "二項演算の子を 演算子・左・右 の順に置く", bad: false }],
+        test: `IDENT ${c.plusKind} IDENT → (+ sum i)`, ok: parseOk },
+      { stage: "意味解析", makes: "AST を読み、記号表を作る",
+        assume: [{ text: "二項演算の子を 演算子・左・右 の順に取り出す", bad: false }],
+        test: "(+ sum i) の型 → int", ok: semOk },
+      { stage: "実行", makes: "AST を読み、環境を作る",
+        assume: [{ text: `二項演算の子を ${ORDER_JA[c.evalOrder]} の順に取り出す`, bad: c.evalOrder !== "olr" }],
+        test: "(+ sum i)、sum = 1・i = 2 → 3", ok: evalOk },
+    ];
+  }
+
+  // ---------------------------------------------------------------- section 4: build order (table 4-1, figure 4-2)
+  const FEATURES = ["整数一つ", "四則演算", "変数", "真偽値と比較", "分岐と繰り返し"];
+  const FEATURES_LONG = ["整数一つの出力", "四則演算と括弧", "変数", "真偽値と比較", "条件分岐と繰り返し"];
+  const STAGES = ["字句解析", "構文解析", "意味解析", "実行"];
+  const TABLE41 = [
+    ["整数、print", '"print" INT', "検査なし（素通し）", "値を出力する"],
+    ["+ - * / ( )", "<arith> <term> <factor>", "検査なし（型が int だけのため）", "二項演算の評価、0 による除算の停止"],
+    ["識別子、let、=", "let 文、代入文、変数の参照", "記号表の導入、未宣言・二重宣言の検出", "環境の導入"],
+    ["true false < ==", "<expr> に比較を加える", "型規則（int と bool の区別）", "比較の評価"],
+    ["if then else while do end", "if 文、while 文", "条件式が bool であることの検査", "条件に応じた文の実行"],
+  ];
+  // 横 = column by column (stage by stage), 縦 = row by row (feature by feature).
+  const cellOrder = (mode, r, c) => (mode === "横" ? c * FEATURES.length + r + 1 : r * STAGES.length + c + 1);
+  const rowDone = (mode, r, n) => STAGES.every((_, c) => cellOrder(mode, r, c) <= n);
+  const rowsRunning = (mode, n) => FEATURES.filter((_, r) => rowDone(mode, r, n)).length;
+  function firstRunning(mode) {
+    for (let n = 1; n <= FEATURES.length * STAGES.length; n++) if (rowsRunning(mode, n) > 0) return n;
+    return null;
+  }
+
+  // ---------------------------------------------------------------- section 6: tests
+  const TESTS = [
+    { name: "sum", src: SUM_SRC, show: "§ 1 のプログラム", expect: { out: "15" } },
+    { name: "precedence", src: "print 2 + 3 * 4", show: "2 + 3 * 4", expect: { out: "14" } },
+    { name: "assoc", src: "print 9 - 4 - 1", show: "9 - 4 - 1", expect: { out: "4" } },
+    { name: "undeclared", src: "print y", show: "print y", expect: { stage: "意味解析", line: 1 } },
+    { name: "reject_type", src: "let b = 1 < 2\nb = 3", show: "let b = 1 < 2 ／ b = 3", expect: { stage: "意味解析", line: 2 } },
+  ];
+  const expectText = (t) => (t.expect.out !== undefined ? t.expect.out : `${t.expect.stage}で拒否（${t.expect.line} 行目）`);
+  function runTests(opt = {}) {
+    return TESTS.map((t) => {
+      const r = compileAndRun(t.src, opt);
+      let ok, actual;
+      if (t.expect.out !== undefined) {
+        actual = r.error ? errText(r.error) : r.out.join(" ");
+        ok = !r.error && actual === t.expect.out;
+      } else {
+        actual = r.error ? errText(r.error) : `受理（出力 ${r.out.join(" ")}）`;
+        ok = !!r.error && r.error.stage === t.expect.stage && r.error.line === t.expect.line;
+      }
+      return { ...t, expected: expectText(t), actual, ok };
+    });
+  }
+  // The report in the format of the parent page.
+  function testReport(rows) {
+    const lines = rows.map((r) => r.name.padEnd(14) + (r.ok ? "通過" : `失敗   期待 ${r.expected} ／ 実際 ${r.actual}   （${r.show}）`));
+    const pass = rows.filter((r) => r.ok).length;
+    return [...lines, "---", `${rows.length} 件中 ${pass} 件通過、${rows.length - pass} 件失敗`].join("\n");
+  }
+  const squash = (s) => s.replace(/\s+/g, " ").trim();
+
+  // ---------------------------------------------------------------- CHECKS
+  const sum = () => compileAndRun(SUM_SRC);
+  const typesOf = (src) => { const a = parse(lex(src)); check(a); return a.body.filter((s) => s.type === "Print").map((s) => s.expr.ty); };
+  const stageOf = (src) => { const r = compileAndRun(src); return r.error ? r.error.stage : "受理"; };
+  function boundaries() {
+    const r = sum();
+    const starts = new Set(allStmts(r.ast.body).map((s) => s.first));
+    return r.tokens.map((t, i) => ({ t, i })).filter(({ t }) => t.line >= 3 && t.line <= 6)
+      .map(({ t, i }, k) => (k > 0 && starts.has(i) ? "| " : "") + t.text).join(" ");
+  }
+
+  const CHECKS = [
+    { source: "§ 1", quote: "このプログラムを入力すると 15 を出力する処理系を、次の観点から組み立てる。",
+      actual: () => sum().out, expected: ["15"] },
+    { source: "図 1-1", quote: "上段では、字句解析器が種別 PLUS・字面 + のトークンを渡すが、構文解析器は種別 ADD を待っている。",
+      actual: () => { const t = lex("+")[0]; return [t.kind, t.text, CONTRACTS.kind.plusKind]; }, expected: ["PLUS", "+", "ADD"] },
+    { source: "図 1-1", quote: "下段では、構文解析器が演算子・左・右の順に子を持つ二項演算の節点を作るが、評価器は左・演算子・右の順に取り出す。",
+      actual: () => [ORDER_JA.olr, ORDER_JA[CONTRACTS.order.evalOrder]], expected: ["演算子・左・右", "左・演算子・右"] },
+    { source: "図 2-1", quote: "if x では位置 0 から i・if が一致して if を採り、予約語表にあるため IF となる。",
+      actual: () => kindsOf("if x"), expected: "IF IDENT(x)" },
+    { source: "表 6-1（字句解析）", quote: "ifx == 1 → IDENT(ifx) EQ INT(1)",
+      actual: () => kindsOf("ifx == 1"), expected: "IDENT(ifx) EQ INT(1)" },
+    { source: "図 2-2", quote: "2 + (3 * 4) = 14",
+      actual: () => run(parse(lex("print 2 + 3 * 4"))).out, expected: ["14"] },
+    { source: "図 2-3", quote: "0 の後は次の while が演算子でないため式が終わり、do の後で本体の文が始まり、i の後は次の i が演算子でないため式が終わる。",
+      actual: boundaries, expected: "let sum = 0 | while i < 6 do | sum = sum + i | i = i + 1" },
+    { source: "図 2-4", quote: "i < 6 では葉の i と 6 が int で、根の < が bool になる。sum + i では葉がともに int で、根の + が int になる。1 + true では葉が int と bool で、根の + が規則に反するため拒否される。",
+      actual: () => [...typesOf("let i = 1\nlet sum = 0\nprint i < 6\nprint sum + i"), stageOf("print 1 + true")], expected: ["bool", "int", "意味解析"] },
+    { source: "図 3-2", quote: "位置は行と列の組で、5:3、5:7、5:9、5:13、5:15 である。",
+      actual: () => sum().tokens.filter((t) => t.line === 5).map((t) => `${t.kind} ${t.text} ${t.line}:${t.col}`),
+      expected: ["IDENT sum 5:3", "ASSIGN = 5:7", "IDENT sum 5:9", "PLUS + 5:13", "IDENT i 5:15"] },
+    { source: "図 3-3", quote: "根の program の下に、let i（子は 1）、let sum（子は 0）、while、print（子は sum）が順に並ぶ。",
+      actual: () => programText(sum().ast), expected: "let i 1 | let sum 0 | while (< i 6) [代入 sum (+ sum i) ; 代入 i (+ i 1)] | print sum" },
+    { source: "図 3-5（記号表）", quote: "記号表は i : int, sum : int のまま変わらない",
+      actual: () => [...sum().table].map(([k, v]) => `${k} : ${v.type}`), expected: ["i : int", "sum : int"] },
+    { source: "図 3-5（環境）", quote: "繰り返し前の 1 と 0 から、2 と 1、3 と 3、4 と 6、5 と 10、6 と 15 へと変わる。",
+      actual: () => sum().run.loops[0].states.map((s) => [s.i, s.sum]), expected: [[1, 0], [2, 1], [3, 3], [4, 6], [5, 10], [6, 15]] },
+    { source: "図 4-1", quote: "上段は print 42 が、トークン PRINT と INT(42)、AST の Print と Int 42、出力 42 と変わる様子。",
+      actual: () => [kindsOf("print 42"), compileAndRun("print 42").out[0], kindsOf("print 1 + 2"), compileAndRun("print 1 + 2").out[0]],
+      expected: ["PRINT INT(42)", "42", "PRINT INT(1) PLUS INT(2)", "3"] },
+    { source: "図 4-2", quote: "作るセルの数はどちらも 20 で変わらないが、横に作ると 16 番目まで一度も通しで動かない。",
+      actual: () => [FEATURES.length * STAGES.length, firstRunning("横"), firstRunning("縦")], expected: [20, 16, 4] },
+    { source: "図 4-3", quote: "左 = (- (- 9 4) 1)",
+      actual: () => { const e = parseExpr("9 - 4 - 1"); return [sexp(e), compileAndRun("print 9 - 4 - 1").out[0]]; }, expected: ["(- (- 9 4) 1)", "4"] },
+    { source: "図 4-4", quote: "9 - (4 - 1) = 6",
+      actual: () => { const e = parseExpr("9 - 4 - 1", { arith: "right" }); return [sexp(e), compileAndRun("print 9 - 4 - 1", { arith: "right" }).out[0]]; },
+      expected: ["(- 9 (- 4 1))", "6"] },
+    { source: "表 6-1（構文解析）", quote: "8 - 3 - 2 → (- (- 8 3) 2)",
+      actual: () => sexp(parseExpr("8 - 3 - 2")), expected: "(- (- 8 3) 2)" },
+    { source: "図 5-1", quote: "返ってきた二つの値から 3 が計算され、代入文の手順が環境の sum を 3 に書き換える。",
+      actual: () => run(parse(lex("print sum + i")), {}, { i: 2, sum: 1 }).out, expected: ["3"] },
+    { source: "図 5-2", quote: "PUSH 2、PUSH 3、PUSH 4、ADD、MUL の命令列が得られ、実行するとスタックが 2、2 3、2 3 4、2 7、14 と変化する",
+      actual: () => { const p = exprCode("2 * (3 + 4)"); return [listing(p), stackTrace(p)]; },
+      expected: [["PUSH 2", "PUSH 3", "PUSH 4", "ADD", "MUL"], ["2", "2 3", "2 3 4", "2 7", "14"]] },
+    { source: "§ 5（10 - 4）", quote: "左右の子の命令列を逆の順に出力すると、スタックは 4 10 となり、SUB は 4 - 10 = -6 を計算する。",
+      actual: () => [stackTrace(exprCode("10 - 4")), stackTrace(exprCode("10 - 4", { swap: true }))],
+      expected: [["10", "10 4", "6"], ["4", "4 10", "-6"]] },
+    { source: "§ 5（命令列）", quote: "これらを組み合わせると、例のプログラム全体の命令列は次のようになる。",
+      actual: () => listing(gen(sum().ast)),
+      expected: ["PUSH 1", "STORE i", "PUSH 0", "STORE sum", "L1: LOAD i", "PUSH 6", "LT", "JUMP_IF_FALSE L2",
+                 "LOAD sum", "LOAD i", "ADD", "STORE sum", "LOAD i", "PUSH 1", "ADD", "STORE i", "JUMP L1", "L2: LOAD sum", "PRINT"] },
+    { source: "図 5-3", quote: "1 回目では sum が 1 に、i が 2 に変わり L1 へ戻る。最後の回では 6 < 6 が偽となって L2 へ移り、15 を出力する。",
+      actual: () => {
+        const steps = vm(gen(sum().ast)).steps, st = (s) => s.stack.map(fmt).join(" ");
+        return [steps.slice(4, 17).map(st), steps[16].vars, steps.slice(-6).map(st), steps[steps.length - 1].out];
+      },
+      expected: [["1", "1 6", "true", "", "0", "0 1", "1", "", "1", "1 1", "2", "", ""], { i: 2, sum: 1 },
+                 ["6", "6 6", "false", "", "15", ""], ["15"]] },
+    { source: "確認問題 5-1", quote: "実行するとスタックは 4 → 4 1 → 3 → 3 2 → 6 と変化し、正しく 6 が得られる。",
+      actual: () => { const p = exprCode("(4 - 1) * 2"); return [listing(p), stackTrace(p)]; },
+      expected: [["PUSH 4", "PUSH 1", "SUB", "PUSH 2", "MUL"], ["4", "4 1", "3", "3 2", "6"]] },
+    { source: "表 6-1（意味解析）", quote: "print y（y は未宣言）→ 1 行目で未宣言の名前",
+      actual: () => { const e = compileAndRun("print y").error; return [e.stage, e.line]; }, expected: ["意味解析", 1] },
+    { source: "表 6-2", quote: "誤りを含むプログラムと、それを拒否すべき段階。拒否する段階は、その誤りを判定するのに必要な情報が初めて揃う段階である。",
+      actual: () => ["let x = 3 @ 4", "let = 5", "print y", "let b = 1 < 2\nb = 3", "print 10 / (3 - 3)"].map(stageOf),
+      expected: ["字句解析", "構文解析", "意味解析", "意味解析", "実行"] },
+    { source: "確認問題 6-1", quote: "条件式 1 の型は int であり、このことは実行する前に AST と型規則だけから判定できる。",
+      actual: () => stageOf("if 1 then\n  print 2\nend"), expected: "意味解析" },
+    { source: "§ 6（回帰テスト）", quote: "sum 通過 precedence 通過 assoc 失敗 期待 4 ／ 実際 6 （9 - 4 - 1） undeclared 通過 reject_type 通過 --- 5 件中 4 件通過、1 件失敗",
+      actual: () => squash(testReport(runTests({ arith: "right" }))),
+      expected: "sum 通過 precedence 通過 assoc 失敗 期待 4 ／ 実際 6 （9 - 4 - 1） undeclared 通過 reject_type 通過 --- 5 件中 4 件通過、1 件失敗" },
+  ];
+
+  return { SUM_SRC, lex, tokStr, parse, check, run, compileAndRun, errText, binParts, sexp, allStmts,
+           gen, listing, insText, vm, fmt, CONTRACTS, ORDER_JA, unitTests,
+           FEATURES, FEATURES_LONG, STAGES, TABLE41, cellOrder, rowDone, rowsRunning, firstRunning,
+           runTests, testReport, CHECKS };
+})();
+</script>
+
+<script>
+(() => {
+  const L = Logic;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const press = (buttons, on) => buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === on)));
+  const SUM = L.compileAndRun(L.SUM_SRC);
+  const SRC_LINES = L.SUM_SRC.split("\n");
+
+  function srcHTML(hl = new Set()) {
+    return SRC_LINES.map((t, i) => `<span class="ln${hl.has(i + 1) ? " on" : ""}"><span class="no">${i + 1}</span>${esc(t) || " "}</span>`).join("");
+  }
+  function tokBox(t, opt = {}) {
+    return `<span class="tk${opt.hl ? " hl" : ""}"><span class="tx">${esc(t.text)}</span><span class="kd">${esc(t.kind)}</span>`
+      + (opt.pos ? `<span class="ps">${t.line}:${t.col}</span>` : "") + `</span>`;
+  }
+
+  // ---------------------------------------------------------------- §0
+  $("s0-src").innerHTML = srcHTML();
+
+  // ---------------------------------------------------------------- §1
+  (() => {
+    const btns = [...document.querySelectorAll("[data-s1]")];
+    function render(key) {
+      press(btns, btns.find((b) => b.dataset.s1 === key));
+      const c = L.CONTRACTS[key];
+      const parts = L.unitTests(c);
+      const r = L.compileAndRun(L.SUM_SRC, c);
+      const boundary = [
+        { text: `+ の種別名: 字句解析が付ける PLUS ／ 構文解析が待つ ${c.plusKind}`, bad: c.plusKind !== "PLUS" },
+        { text: "二項演算の子の順序: 構文解析が置く 演算子・左・右 ／ 意味解析が取り出す 演算子・左・右", bad: false },
+        { text: `二項演算の子の順序: 構文解析が置く 演算子・左・右 ／ 実行が取り出す ${L.ORDER_JA[c.evalOrder]}`, bad: c.evalOrder !== "olr" },
+      ];
+      let h = "";
+      parts.forEach((p, i) => {
+        h += `<div class="stg"><span class="nm">${p.stage}</span>　${p.makes}`
+          + p.assume.map((a) => `<span class="as${a.bad ? " bad" : ""}">想定: ${esc(a.text)}</span>`).join("")
+          + `<span class="ut">単体テスト: ${esc(p.test)}　<span class="${p.ok ? "ok" : "ng"}">${p.ok ? "通過" : "失敗"}</span></span></div>`;
+        if (i < boundary.length) {
+          const b = boundary[i];
+          h += `<div class="bnd${b.bad ? " bad" : ""}">${esc(b.text)}　${b.bad ? "不一致" : "一致"}</div>`;
+        }
+      });
+      h += r.error
+        ? `<p class="endline bad">例のプログラムを通しで実行: <strong>${esc(L.errText(r.error))}</strong></p>`
+        : `<p class="endline">例のプログラムを通しで実行: 出力 <strong class="mono">${esc(r.out.join(" "))}</strong></p>`;
+      $("s1-stages").innerHTML = h;
+      const passed = parts.filter((p) => p.ok).length;
+      let msg;
+      if (!r.error) msg = `四つの部品の想定がそろっているので、例のプログラムは ${r.out.join(" ")} を出力する。`;
+      else if (key === "kind") {
+        msg = `字句解析は 5 行目の + に PLUS を付けたが、構文解析は ADD を待っている。そのため sum の後で式が終わったとみなし、次の + で文を始められず拒否した。`
+          + `${r.error.line}:${r.error.col} は ${r.error.line} 行目の ${r.error.col} 文字目を表す。この位置は字句解析がトークンに記録したものである。`;
+      } else {
+        msg = `構文解析は 4 行目の i < 6 の節点に 演算子・左・右 の順で子を置いたが、実行（評価器）は 左・演算子・右 の順で取り出すので、左の子として演算子 < を受け取って止まった。`
+          + `${r.error.line}:${r.error.col} は ${r.error.line} 行目の ${r.error.col} 文字目で、< のトークンの位置を節点が写して持っていたものである。`;
+      }
+      if (r.error) msg += `単体テストは ${parts.length} つのうち ${passed} つが通過している。`;
+      $("s1-msg").textContent = msg;
+    }
+    btns.forEach((b) => b.addEventListener("click", () => render(b.dataset.s1)));
+    render("agree");
+  })();
+
+  // ---------------------------------------------------------------- §2
+  (() => {
+    const btns = [...document.querySelectorAll("[data-s2]")];
+    const toks = SUM.tokens;
+    const starts = new Set(L.allStmts(SUM.ast.body).map((s) => s.first));
+    const whileStmt = SUM.ast.body.find((s) => s.type === "While");
+    const loop = SUM.run.loops[0];
+    const typedRow = (e, use) => `<div class="typed"><code>${esc(exprSrc(e))} : ${e.ty}</code> → ${esc(use)}</div>`;
+    function exprSrc(e) {
+      if (e.type !== "Bin") return e.type === "Var" ? e.name : String(e.value);
+      const { op, left, right } = L.binParts(e);
+      return `${exprSrc(left)} ${op} ${exprSrc(right)}`;
+    }
+    function gramRow() {
+      let h = "", k = 0;
+      toks.forEach((t, i) => {
+        if (t.line < 3 || t.line > 6) return;
+        if (k++ > 0 && starts.has(i)) {
+          const why = toks[i - 1].kind === "DO" ? "本体の文が始まる" : `次の ${t.text} は演算子でない`;
+          h += `<span class="cut"><span class="bar"></span><span class="why">${esc(why)}</span></span>`;
+        }
+        h += tokBox(t);
+      });
+      return `<div class="toks">${h}</div>`;
+    }
+    const LAYERS = {
+      lex: {
+        lines: [1, 4], stage: "字句解析", means: "正規表現",
+        decides: "整数・識別子・予約語・演算子の形、読み飛ばす文字",
+        example: () => `<div>1 行目: <code>#</code> から行末までは読み飛ばし、トークンにしない</div>`
+          + `<div>4 行目: できるだけ長い字面を一つのトークンとして切り出し（最長一致）、予約語表にあれば予約語の種別を与える。<code>while</code> は識別子の形をしているが予約語表にあるので <code>WHILE</code>、<code>i</code> は無いので <code>IDENT</code></div>`
+          + `<div class="toks">${toks.filter((t) => t.line === 4).map((t) => tokBox(t)).join("")}</div>`,
+        undecided: "ifx を一つの識別子とみなすか、if と x に切るかが定まらない",
+      },
+      gram: {
+        lines: [3, 4, 5, 6], stage: "構文解析", means: "EBNF",
+        decides: "文と式の形、演算子の優先順位と結合の向き",
+        example: () => `<div>3〜6 行目のトークン列。改行は字句解析で捨てられているが、文は予約語か識別子で始まり、式は演算子が続かなくなった所で終わる、という規則だけで文の切れ目（縦線）が一通りに決まる</div>` + gramRow(),
+        undecided: "1 + 2 * 3 や 8 - 3 - 2 に対する構文木が一つに定まらない",
+      },
+      type: {
+        lines: [4, 5, 6], stage: "意味解析", means: "規則の一覧",
+        decides: "演算に許される型の組合せ、条件式の型、宣言と代入の整合",
+        example: () => `<div>型は葉から根へ決まる。整数の字面は <code>int</code>、変数は記号表に記録された型（<code>i</code>・<code>sum</code> はともに <code>int</code>）</div>`
+          + typedRow(whileStmt.cond, "条件式は bool なので while の条件に使える")
+          + whileStmt.body.map((s) => typedRow(s.expr, `int 型の ${s.name} に代入できる`)).join(""),
+        undecided: "if 1 then … を受理するか拒否するかが定まらない",
+      },
+      sem: {
+        lines: [4, 5, 6, 7, 8], stage: "実行", means: "文章・評価手順",
+        decides: "各構文を実行したときに起こること、実行時の誤りの扱い",
+        example: () => `<div>「<code>while</code> は条件を評価し、真である間、本体の文を上から順に実行する」に従い、<code>i &lt; 6</code> を ${loop.conds} 回評価し、真だった ${loop.states.length - 1} 回だけ本体を実行した。最後に <code>print sum</code> が <code>${esc(SUM.out.join(" "))}</code> を出力する</div>`
+          + `<div>選ばなかった事柄も書く: 変数の有効範囲はブロックごとに分けず、プログラム全体で一つとする</div>`,
+        undecided: "0 による除算で停止するのか、何かの値を返すのかが定まらない",
+      },
+    };
+    function render(key) {
+      press(btns, btns.find((b) => b.dataset.s2 === key));
+      const y = LAYERS[key];
+      $("s2-src").innerHTML = srcHTML(new Set(y.lines));
+      $("s2-panel").innerHTML = `<dl>`
+        + `<dt>記述の手段 ／ 拠り所にする段階</dt><dd>${y.means} ／ ${y.stage}</dd>`
+        + `<dt>この層が決めること</dt><dd>${y.decides}</dd>`
+        + `<dt>例のプログラムでは</dt><dd>${y.example()}</dd>`
+        + `<dt>決め残すと</dt><dd>${esc(y.undecided)}</dd>`
+        + `</dl>`;
+    }
+    btns.forEach((b) => b.addEventListener("click", () => render(b.dataset.s2)));
+    render("lex");
+  })();
+
+  // ---------------------------------------------------------------- §3
+  (() => {
+    // The pipeline of figure 3-1, as stage / data pairs.
+    const STRIP = [["", "ソースコード"], ["字句解析", "トークン列"], ["構文解析", "AST"], ["意味解析", "記号表・型"], ["実行", "環境・出力"]];
+    let k = 0;
+
+    function textW(s, px) { let w = 0; for (const ch of s) w += /[　-鿿＀-￯]/.test(ch) ? px : px * 0.62; return w; }
+    function astView(ast) {
+      const ex = (e) => {
+        if (e.type !== "Bin") return { label: e.type === "Var" ? e.name : String(e.value), ty: e.ty, kids: [] };
+        const { op, left, right } = L.binParts(e);
+        return { label: op, ty: e.ty, kids: [ex(left), ex(right)] };
+      };
+      const st = (s) => {
+        if (s.type === "Let") return { label: `let ${s.name}`, kids: [ex(s.expr)] };
+        if (s.type === "Assign") return { label: `代入 ${s.name}`, kids: [ex(s.expr)] };
+        if (s.type === "Print") return { label: "print", kids: [ex(s.expr)] };
+        return { label: "while", kids: [ex(s.cond), { label: "本体", seq: true, kids: s.body.map(st) }] };
+      };
+      return { label: "program", kids: ast.body.map(st) };
+    }
+    function drawAst(view, showTypes) {
+      const DX = 90, DY = 62, PAD = 16, NH = 28, S = 1.1;
+      const all = [];
+      let leaves = 0, maxD = 0;
+      (function walk(n, d) {
+        n.d = d; maxD = Math.max(maxD, d); all.push(n);
+        if (!n.kids.length) n.x = PAD + leaves++ * DX + DX / 2;
+        else { n.kids.forEach((c) => walk(c, d + 1)); n.x = (n.kids[0].x + n.kids[n.kids.length - 1].x) / 2; }
+      })(view, 0);
+      all.forEach((n) => (n.y = PAD + n.d * DY));
+      const W = leaves * DX + PAD * 2, H = maxD * DY + NH + PAD * 2 + (showTypes ? 18 : 0);
+      let edges = "", nodes = "", types = "";
+      for (const n of all) {
+        for (const c of n.kids) edges += `<line class="svg-line" x1="${n.x}" y1="${n.y + NH}" x2="${c.x}" y2="${c.y}"/>`;
+        const w = Math.max(34, textW(n.label, 15) + 18);
+        nodes += `<rect class="${n.seq ? "svg-cell-plain" : "svg-cell"}"${n.seq ? ' stroke-dasharray="6 4"' : ""} x="${n.x - w / 2}" y="${n.y}" width="${w}" height="${NH}" rx="4"/>`
+          + `<text class="t-lab" x="${n.x}" y="${n.y + 19}">${esc(n.label)}</text>`;
+        if (showTypes && n.ty) {
+          types += n.kids.length
+            ? `<text class="t-ty" x="${n.x + w / 2 + 4}" y="${n.y + 19}">${n.ty}</text>`
+            : `<text class="t-ty" style="text-anchor:middle" x="${n.x}" y="${n.y + NH + 16}">${n.ty}</text>`;
+        }
+      }
+      const label = showTypes ? "例のプログラムの AST。式の各節点に型を書き添えた" : "例のプログラムの AST。根の program の下に let i、let sum、while、print が並び、while は条件 < と本体の文の列を子に持つ";
+      return `<svg class="tree" width="${W * S}" height="${H * S}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${edges}${nodes}${types}</svg>`;
+    }
+    function symTable() {
+      return `<table class="mini"><caption>記号表（名前 → 型）</caption><thead><tr><th>名前</th><th>型</th><th>宣言した位置</th></tr></thead><tbody>`
+        + [...SUM.table].map(([name, v]) => `<tr><td class="mono">${esc(name)}</td><td class="mono">${v.type}</td><td class="mono">${v.line}:${v.col}</td></tr>`).join("")
+        + `</tbody></table>`;
+    }
+    function envTable() {
+      const states = SUM.run.loops[0].states;
+      return `<table class="mini"><caption>環境（名前 → 値）の移り変わり</caption><thead><tr><th>時点</th><th>i</th><th>sum</th></tr></thead><tbody>`
+        + states.map((s, j) => `<tr><td>${j === 0 ? "繰り返し前" : `${j} 回目の後`}</td><td class="mono">${s.i}</td><td class="mono">${s.sum}</td></tr>`).join("")
+        + `</tbody></table>`;
+    }
+    function tokenLines() {
+      const byLine = new Map();
+      SUM.tokens.filter((t) => t.kind !== "EOF").forEach((t) => { if (!byLine.has(t.line)) byLine.set(t.line, []); byLine.get(t.line).push(t); });
+      return [...byLine].map(([ln, ts]) => `<div class="tokline"><span class="lnlab">${ln} 行目</span><div class="toks">${ts.map((t) => tokBox(t, { pos: true, hl: ln === 5 })).join("")}</div></div>`).join("");
+    }
+    const VIEWS = [
+      () => `<pre class="src">${srcHTML()}</pre>`,
+      tokenLines,
+      () => drawAst(astView(SUM.ast), false),
+      () => `<div class="tables"><div>${symTable()}</div></div>` + drawAst(astView(SUM.ast), true),
+      () => `<div class="tables"><div>${symTable()}</div><div>${envTable()}</div><div><table class="mini"><caption>出力</caption><tbody><tr><td class="mono">${esc(SUM.out.join(" "))}</td></tr></tbody></table></div></div>`,
+    ];
+    const nTok = SUM.tokens.length - 1;
+    const MSGS = [
+      "ソースコードは文字の並びである。まだどの段階も動いていない。",
+      `字句解析が、ソースコードを読んでトークン列を作った。1 行目の注釈と空白・改行は捨て、${nTok} 個のトークンが残った。各トークンは上から 字面・種別・位置 を持つ。`
+        + "位置は「行:列」で、5 行目（強調）の + なら 5:13 である。空白と改行はここで捨てるので、位置を記録できるのはこの段階だけである。",
+      "構文解析が、トークン列を読んで AST を作った。=・do・end のトークンは節点にならず、while の節点が「条件」と「本体（文の列、破線）」を子に持つ形に移った。"
+        + "括弧があれば、括弧も節点にならず木の形に移る。各節点は元のトークンの位置を写して持つ。",
+      `意味解析が、AST を読んで記号表を作った。let の節点で名前と型を登録し（${[...SUM.table].map(([n, v]) => `${n} : ${v.type}`).join("、")}）、変数の参照では記号表を引いて型を得る。`
+        + "式の各節点に型が付いた（型の注釈つき AST）。記号表は実行の前にこの一度だけ作る。",
+      `実行が、型の注釈つき AST を読み、環境に名前と現在の値を書き込んだ。while を 1 回まわるごとに環境の i と sum が書き換わり、最後に print sum が ${SUM.out.join(" ")} を出力した。`
+        + "記号表の i は int のままだが、環境の i は 1 から 6 まで変わった。",
+    ];
+    function render() {
+      $("s3-strip").innerHTML = STRIP.map(([st, dt], j) =>
+        (st ? `<span class="ar">→</span><span class="st${j === k ? " on" : ""}">${st}</span><span class="ar">→</span>` : "")
+        + `<span class="dt${j === k ? " on" : ""}">${dt}</span>`).join("");
+      $("s3-view").innerHTML = VIEWS[k]();
+      $("s3-msg").textContent = MSGS[k];
+      $("s3-next").disabled = k === VIEWS.length - 1;
+      $("s3-next").textContent = k < VIEWS.length - 1 ? `次の段階へ（${STRIP[k + 1][0]}）` : "次の段階へ";
+    }
+    $("s3-next").addEventListener("click", () => { if (k < VIEWS.length - 1) { k++; render(); } });
+    $("s3-reset").addEventListener("click", () => { k = 0; render(); });
+    render();
+  })();
+
+  // ---------------------------------------------------------------- §4
+  (() => {
+    const range = $("s4-n"), out = $("s4-out");
+    const MODES = [["横", "横に作る（段階ごとに完成）"], ["縦", "縦に作る（機能ごとに通す）"]];
+    function lastCell(mode, n) {
+      for (let r = 0; r < L.FEATURES.length; r++) for (let c = 0; c < L.STAGES.length; c++) if (L.cellOrder(mode, r, c) === n) return [r, c];
+      return null;
+    }
+    function render() {
+      const n = Number(range.value);
+      out.value = n;
+      let h = "";
+      const stats = [];
+      for (const [mode, title] of MODES) {
+        let g = `<div class="grid" role="img" aria-label="${title}。${n} 番目まで作った表"><span></span>` + L.STAGES.map((s) => `<span class="gh">${s.slice(0, 2)}</span>`).join("");
+        L.FEATURES.forEach((f, r) => {
+          const done = L.rowDone(mode, r, n);
+          g += `<span class="rl${done ? " run" : ""}">${done ? "✓ " : ""}${f}</span>`;
+          L.STAGES.forEach((_, c) => {
+            const o = L.cellOrder(mode, r, c);
+            const cls = o === n ? "last" : o <= n ? (done ? "runrow" : "built") : "";
+            g += `<span class="cl ${cls}">${o}</span>`;
+          });
+        });
+        g += `</div>`;
+        const k = L.rowsRunning(mode, n), lc = lastCell(mode, n);
+        const made = lc ? `${n} 番目のセルは「${L.FEATURES_LONG[lc[0]]}」の${L.STAGES[lc[1]]}（${L.TABLE41[lc[0]][lc[1]]}）。` : "まだ何も作っていない。";
+        const runs = k ? `通しで動く機能は ${k} 個（${L.FEATURES_LONG.slice(0, k).join("・")}まで）。` : `通しで動く機能はまだ無い（最初に通しで動くのは ${L.firstRunning(mode)} 番目）。`;
+        stats.push([mode, k]);
+        h += `<div><p class="gtitle">${title}</p>${g}<p class="gstat">${esc(made)}${esc(runs)}</p></div>`;
+      }
+      $("s4-grids").innerHTML = h;
+      const [[, kh], [, kv]] = stats;
+      $("s4-msg").textContent = n === 0
+        ? "セルを一つも作っていない。どちらの進め方でも、作るセルは全部で 20 個である。"
+        : `${n} 個のセルを作った時点で、横に作ると ${kh} 個、縦に作ると ${kv} 個の機能が通しで動く。作ったセルの数は同じである。`
+          + (n === 20 ? "例のプログラムは全部の機能を使うので、どちらの進め方でも 20 番目で初めて動く。" : "");
+    }
+    range.addEventListener("input", render);
+    render();
+  })();
+
+  // ---------------------------------------------------------------- §5
+  (() => {
+    const prog = L.gen(SUM.ast);
+    const res = L.vm(prog);
+    const steps = res.steps;
+    const range = $("s5-k");
+    range.max = steps.length;
+    const loopStates = SUM.run.loops[0].states;
+    const l1 = prog.labels.L1;
+    // Indices of the steps that execute the instruction at L1, and the variables at that moment.
+    const entries = steps.map((s, j) => (s.pc === l1 ? j : -1)).filter((j) => j >= 0)
+      .map((j) => ({ at: j, vars: j === 0 ? {} : steps[j - 1].vars }));
+    const shown = new Set();
+    const lines = prog.code.map((ins, j) => {
+      const lab = ins.labels.length ? ins.labels.join(" ") + ": " : "    ";
+      const first = !shown.has(ins.line);
+      shown.add(ins.line);
+      const src = first ? SRC_LINES[ins.line - 1].trim() : "";
+      return { text: (lab + L.insText(ins)).padEnd(22), src };
+    });
+    function render() {
+      const k = Number(range.value);
+      const cur = k > 0 ? steps[k - 1] : null;
+      const nextPc = cur ? cur.next : 0;
+      $("s5-out").value = `${k} / ${steps.length} 命令`;
+      $("s5-code").innerHTML = lines.map((l, j) =>
+        `<li class="${cur && cur.pc === j ? "done" : ""}${j === nextPc && k < steps.length ? " next" : ""}"><span class="ins">${esc(l.text)}</span><span class="src">${esc(l.src)}</span></li>`).join("");
+      const stack = cur ? cur.stack : [];
+      $("s5-stack").innerHTML = stack.length
+        ? stack.map((v, j) => `<span class="cell${cur.pushed && j === stack.length - 1 ? " new" : ""}">${esc(L.fmt(v))}</span>`).join("")
+        : `<span class="empty">（空）</span>`;
+      const vars = cur ? cur.vars : {};
+      $("s5-vars").innerHTML = `<table class="mini"><thead><tr><th>i</th><th>sum</th></tr></thead><tbody><tr>`
+        + ["i", "sum"].map((v) => `<td class="mono${cur && cur.wrote === v ? " chg" : ""}">${v in vars ? vars[v] : "—"}</td>`).join("") + `</tr></tbody></table>`;
+      $("s5-print").textContent = cur && cur.out.length ? cur.out.join(" ") : "（まだ無い）";
+      if (!cur) $("s5-msg").textContent = "▶ かスライダーで 1 命令ずつ実行する。強調した行が直前に実行した命令、▶ が次に実行する命令である。";
+      else {
+        const ins = prog.code[cur.pc];
+        $("s5-msg").textContent = `${L.insText(ins)}: ${cur.note}。（生成元: ${ins.line} 行目、${ins.from}）`
+          + (k === steps.length ? `　命令列の出力 ${res.out.join(" ")} は、評価器の出力 ${SUM.out.join(" ")} と一致する（差分テスト）。` : "");
+      }
+      // Comparison with the tree-walking evaluator (figure 3-5).
+      let reached = -1;
+      entries.forEach((e, j) => { if (k > e.at) reached = j; });
+      const rows = loopStates.map((s, j) => {
+        const e = entries[j], got = e && k > e.at;
+        const vmCell = got ? `(${e.vars.i}, ${e.vars.sum})` : "—";
+        const same = got ? (e.vars.i === s.i && e.vars.sum === s.sum ? `<span class="ok">一致</span>` : `<span class="ng">不一致</span>`) : "";
+        return `<tr class="${j === reached ? "on" : ""}"><td>${j === 0 ? "繰り返し前" : `${j} 回目の後`}</td><td class="mono">(${s.i}, ${s.sum})</td><td class="mono">${vmCell}</td><td>${same}</td></tr>`;
+      }).join("");
+      const done = k === steps.length;
+      $("s5-cmp").innerHTML = `<table class="mini"><caption>評価器の環境と、命令列が L1 に入るときの変数 (i, sum)</caption>`
+        + `<thead><tr><th>時点</th><th>評価器</th><th>命令列</th><th></th></tr></thead><tbody>${rows}`
+        + `<tr><td>出力</td><td class="mono">${esc(SUM.out.join(" "))}</td><td class="mono">${done ? esc(res.out.join(" ")) : "—"}</td><td>${done ? (res.out.join() === SUM.out.join() ? `<span class="ok">一致</span>` : `<span class="ng">不一致</span>`) : ""}</td></tr>`
+        + `</tbody></table>`;
+      $("s5-prev").disabled = k === 0;
+      $("s5-nextb").disabled = k === steps.length;
+    }
+    range.addEventListener("input", render);
+    $("s5-prev").addEventListener("click", () => { range.value = Math.max(0, Number(range.value) - 1); render(); });
+    $("s5-nextb").addEventListener("click", () => { range.value = Math.min(steps.length, Number(range.value) + 1); render(); });
+    render();
+  })();
+
+  // ---------------------------------------------------------------- §6
+  (() => {
+    const btns = [...document.querySelectorAll("[data-s6]")];
+    function render(mode) {
+      press(btns, btns.find((b) => b.dataset.s6 === mode));
+      const rows = L.runTests({ arith: mode });
+      $("s6-table").innerHTML = `<table class="tests"><thead><tr><th>テスト</th><th>ソースコード</th><th>期待（仕様から手で求めた）</th><th>実際</th><th>結果</th></tr></thead><tbody>`
+        + rows.map((r) => `<tr><td class="mono">${r.name}</td><td class="mono">${esc(r.show)}</td><td>${esc(r.expected)}</td><td>${esc(r.actual)}</td>`
+          + `<td class="${r.ok ? "ok" : "ng"}">${r.ok ? "通過" : "失敗"}</td></tr>`).join("")
+        + `</tbody></table>`;
+      $("s6-report").textContent = L.testReport(rows);
+    }
+    btns.forEach((b) => b.addEventListener("click", () => render(b.dataset.s6)));
+    render("loop");
+  })();
+
+  // ---------------------------------------------------------------- #check
+  if (location.hash === "#check") {
+    const rows = L.CHECKS.map((c) => {
+      let actual, ok;
+      try { actual = c.actual(); ok = JSON.stringify(actual) === JSON.stringify(c.expected); }
+      catch (e) { actual = String(e && e.msg ? L.errText(e) : e); ok = false; }
+      return { ...c, actual, ok };
+    });
+    const ok = rows.filter((r) => r.ok).length;
+    $("check-area").innerHTML = `<section><h2>照合（${ok} / ${rows.length} 一致）</h2><div class="table-scroll"><table class="check">`
+      + `<tr><th>出典</th><th>結果</th><th>期待</th><th>実際</th></tr>`
+      + rows.map((r) => `<tr><td>${esc(r.source)}</td><td class="${r.ok ? "ok" : "ng"}">${r.ok ? "一致" : "不一致"}</td>`
+        + `<td>${esc(JSON.stringify(r.expected))}</td><td>${esc(JSON.stringify(r.actual))}</td></tr>`).join("")
+      + `</table></div></section>`;
+  }
+})();
+</script>
+</body>
+</html>
