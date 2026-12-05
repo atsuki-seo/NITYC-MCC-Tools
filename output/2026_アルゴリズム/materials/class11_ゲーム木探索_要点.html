@@ -106,7 +106,7 @@
       <button type="button" class="xp-btn" id="s1-reset">最初から</button>
     </div>
     <figure>
-      <svg id="s1-svg" viewBox="0 0 580 240" role="img" aria-label="図1-1の木。黒の手Aは打った直後の石差+6、手Bは+2。白が返した後は、手Aが−10と+4、手Bが+1と+3"></svg>
+      <svg id="s1-svg" viewBox="0 0 580 240" role="img" aria-label="図1-1の木。黒の手Aは打った直後の石差+11、手Bは+7。白が返した後は、手Aが−6と+8、手Bが+2と+4"></svg>
     </figure>
     <p class="xp-status" id="s1-status" aria-live="polite"></p>
   </div>
@@ -296,7 +296,9 @@ const Logic = (() => {
   INITIAL[28] = INITIAL[35] = 1;  // e4, d5 black
   const squareName = (i) => "abcdefgh"[i % 8] + (Math.floor(i / 8) + 1);
 
-  const FIG11 = { A: { now: 6, replies: [-10, 4] }, B: { now: 2, replies: [1, 3] } };
+  const FIG11 = { A: { now: 11, replies: [-6, 8] }, B: { now: 7, replies: [2, 4] } };
+  // A reply puts one white stone and flips k >= 1 black stones, so the difference drops by 1 + 2k.
+  const replyPossible = (now, after) => (now - after - 1) % 2 === 0 && now - after - 1 >= 2;
   const pick = (vals) => Object.keys(vals).reduce((a, k) => (vals[k] > vals[a] ? k : a));
   const fig11 = () => ({
     now: pick({ A: FIG11.A.now, B: FIG11.B.now }),
@@ -310,6 +312,10 @@ const Logic = (() => {
   const CHECKS = [
     { source: "図 1-1", quote: "1手先だけを見ると手Aを選ぶが、相手の応手まで見ると最悪の場合の石差が大きい手Bを選ぶべきことを示す木の図",
       actual: () => { const r = fig11(); return [r.now, r.reply]; }, expected: ["A", "B"] },
+    { source: "図 1-1", quote: "現局面から手Aを打つと石差は+11、手Bを打つと+7になる。しかし相手が応じた後の石差は、手Aでは−6と+8、手Bでは+2と+4になる。",
+      actual: () => [FIG11.A.now, FIG11.B.now, FIG11.A.replies, FIG11.B.replies], expected: [11, 7, [-6, 8], [2, 4]] },
+    { source: "図 1-1（リバーシの規則）", quote: "現局面から手Aを打つと石差は+11、手Bを打つと+7になる。しかし相手が応じた後の石差は、手Aでは−6と+8、手Bでは+2と+4になる。",
+      actual: () => ["A", "B"].every((m) => FIG11[m].replies.every((v) => replyPossible(FIG11[m].now, v))), expected: true },
     { source: "表 4-1", quote: "1秒に 100 万局面を評価できると仮定した場合の所要時間の目安。深さを 2 増やすごとに時間は 100 倍になる。",
       actual: () => [2, 4, 6, 8, 10].map((d) => leafRow(10, d)),
       expected: [["100", "0.0001 秒"], ["1 万", "0.01 秒"], ["100 万", "1 秒"], ["1 億", "約 2 分"], ["100 億", "約 3 時間"]] },
@@ -449,7 +455,7 @@ const Logic = (() => {
     svg: "s1-svg", status: "s1-status", next: "s1-next", reset: "s1-reset",
     spec: [F11.A.replies, F11.B.replies], names: ["A", "B"], now: [F11.A.now, F11.B.now], f: signed,
     hideLeaves: true, x0: 220, gap: 100, notes: { "0_0": "角を取られる" },
-    intro: `数は点数で、ここでは石の差（黒の石数 − 白の石数）。+6 点なら黒が白より 6 個多く、マイナスなら白の方が多い。` +
+    intro: `数は点数で、ここでは石の差（黒の石数 − 白の石数）。${signed(F11.A.now)} 点なら黒が白より ${F11.A.now} 個多く、マイナスなら白の方が多い。` +
            `黒が打った直後は A が ${signed(F11.A.now)} 点、B が ${signed(F11.B.now)} 点。たくさん返す A を打ちたくなるが、白の返しはまだ見ていない。`,
     finalNote: (m) => `打った直後の点数だけで選ぶと ${F11.A.now > F11.B.now ? "A" : "B"} だったが、白の返しまで見ると ${m} になる。`,
   });
