@@ -82,9 +82,9 @@
   <ol>
     <li><a href="#s1">たくさん返す手が良い手とは限らない</a></li>
     <li><a href="#s2">1 手先を読むごとに局面が何倍にも増える</a></li>
-    <li><a href="#s3">黒は一番いい手、白は黒に一番いやな手を打つ</a></li>
+    <li><a href="#s3">白は一番小さい返し、黒は一番大きい手を選ぶ</a></li>
     <li><a href="#s4">読みを止めた先で角を取られることもある</a></li>
-    <li><a href="#s5">悪い返しが 1 つ見つかれば、その手は候補から外す</a></li>
+    <li><a href="#s5">A より小さい返しが 1 つあれば、その手はもう調べない</a></li>
   </ol>
 </details>
 
@@ -98,14 +98,14 @@
 <!-- ============ 1 ============ -->
 <section id="s1">
   <h2><span class="num">1</span>たくさん返す手が良い手とは限らない</h2>
-  <p class="yoha"><span class="label">要は</span>たくさん返せる手に飛びつくと、次に白に角を取られることがある。黒の手は、白が一番いやな返しをしてきた後の石の差で比べる。</p>
+  <p class="yoha"><span class="label">要は</span>たくさん返せる手に飛びつくと、次に白に角を取られることがある。だから黒の手には、白の返しまで見て点数を付ける。白は一番小さい返しを選ぶので、その点数がその手の点数になる。</p>
   <div class="xp">
-    <div class="xp-row" role="group" aria-label="比べ方">
-      <button type="button" class="xp-btn" data-s1="now" aria-pressed="true">黒が打った直後で比べる</button>
-      <button type="button" class="xp-btn" data-s1="reply" aria-pressed="false">白の返しまで見る</button>
+    <div class="xp-row">
+      <button type="button" class="xp-btn" id="s1-next">次へ</button>
+      <button type="button" class="xp-btn" id="s1-reset">最初から</button>
     </div>
     <figure>
-      <svg id="s1-svg" viewBox="0 0 580 222" role="img" aria-label="図1-1の木。黒の手Aは打った直後の石差+6、手Bは+2。白が返した後は、手Aが−10と+4、手Bが+1と+3"></svg>
+      <svg id="s1-svg" viewBox="0 0 580 240" role="img" aria-label="図1-1の木。黒の手Aは打った直後の石差+6、手Bは+2。白が返した後は、手Aが−10と+4、手Bが+1と+3"></svg>
     </figure>
     <p class="xp-status" id="s1-status" aria-live="polite"></p>
   </div>
@@ -134,8 +134,8 @@
 
 <!-- ============ 3 ============ -->
 <section id="s3">
-  <h2><span class="num">3</span>黒は一番いい手、白は黒に一番いやな手を打つ</h2>
-  <p class="yoha"><span class="label">要は</span>黒の番では黒にとって一番いい手、白の番では黒にとって一番いやな手が打たれると考えて、先の局面から順に点数を決めていく。白が許してくれない高得点は当てにしない。</p>
+  <h2><span class="num">3</span>白は一番小さい返し、黒は一番大きい手を選ぶ</h2>
+  <p class="yoha"><span class="label">要は</span>§1 でやったことを打てる手すべてで行い、一番点数の大きい手を打つ。白の番では一番小さい返しを、黒の番では一番大きい手を選ぶ。もっと先まで読むときも、この 2 つを先の局面から順に繰り返す。</p>
   <div class="xp">
     <div class="xp-row">
       <button type="button" class="xp-btn" id="s3-next">次へ</button>
@@ -170,8 +170,8 @@
 
 <!-- ============ 5 ============ -->
 <section id="s5">
-  <h2><span class="num">5</span>悪い返しが 1 つ見つかれば、その手は候補から外す</h2>
-  <p class="yoha"><span class="label">要は</span>黒の手 B を調べていて、白に「黒の点数が A より低くなる返し」が 1 つ見つかったら、B はもう候補から外れる。白のほかの返しは調べなくても、選ぶ手は変わらない。白の強い返しから先に調べるほど、早く外せる。</p>
+  <h2><span class="num">5</span>A より小さい返しが 1 つあれば、その手はもう調べない</h2>
+  <p class="yoha"><span class="label">要は</span>黒の手 B を調べていて、A の点数より小さい返しが白に 1 つでも見つかれば、B の点数は A より小さいと決まる。黒は B を打たないので、白のほかの返しは調べなくてよい。白の小さい返しから先に調べるほど、早く打ち切れる。</p>
   <div class="xp">
     <div class="xp-row" role="group" aria-label="手 C の下の白の返しの順序">
       <button type="button" class="xp-btn" data-s5="fig51" aria-pressed="true">図 5-1 の順</button>
@@ -346,14 +346,27 @@ const Logic = (() => {
     return e;
   }
 
-  // Draw boxes and edges. nodes: [{ x, y, w, cls, text, textCls, below, dash }]; edges: [{ from, to, cls }].
-  // Plain boxes first and emphasised boxes last, so shared outlines show the emphasis.
-  function draw(svg, rows, edges, nodes) {
+  // Draw boxes and edges. nodes: [{ x, y, w, cls, text, textCls, below, dash }]; edges: [{ from, to, cls, up }].
+  // An edge with up: true points from the child to the parent (a value carried up).
+  // bands: [[y, stone, label]] say who chooses between two rows. Plain boxes are drawn first and
+  // emphasised boxes last, so shared outlines show the emphasis.
+  function draw(svg, rows, edges, nodes, bands = []) {
     while (svg.firstChild) svg.removeChild(svg.firstChild);
+    const mid = svg.id + "-ah";
+    const marker = el(el(svg, "defs", {}), "marker", { id: mid, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto" });
+    el(marker, "path", { d: "M 0 0 L 10 5 L 0 10 z", style: "fill: var(--c-accent)" });
     rows.forEach(([y, label]) => el(svg, "text", { x: 10, y: y + 21, class: "svg-small", style: "text-anchor:start" }, label));
+    bands.forEach(([y, stone, label]) => {
+      // A board-coloured square keeps black and white stones readable in both themes.
+      el(svg, "rect", { x: 8, y: y - 13, width: 18, height: 18, style: "fill: var(--c-board)" });
+      el(svg, "circle", { cx: 17, cy: y - 4, r: 6.5, style: `fill: ${stone === "b" ? "#1b1b1a" : "#f6f6f2"}` });
+      el(svg, "text", { x: 32, y, class: "svg-small", style: "text-anchor:start; font-weight:bold; fill: var(--c-text)" }, label);
+    });
     for (const e of edges) {
       const a = nodes[e.from], b = nodes[e.to];
-      el(svg, "path", { d: `M ${a.x} ${a.y + 32} L ${b.x} ${b.y}`, class: e.cls || "svg-line" });
+      const attrs = e.up ? { d: `M ${b.x} ${b.y} L ${a.x} ${a.y + 32}`, class: e.cls || "svg-arrow", "marker-end": `url(#${mid})` }
+                         : { d: `M ${a.x} ${a.y + 32} L ${b.x} ${b.y}`, class: e.cls || "svg-line" };
+      el(svg, "path", attrs);
     }
     const rank = { "svg-cell-plain": 0, "svg-cell": 1, "svg-hl": 2 };
     Object.values(nodes).sort((p, q) => rank[p.cls] - rank[q.cls]).forEach((n) => {
@@ -364,39 +377,81 @@ const Logic = (() => {
     });
   }
 
+  // Rows and bands shared by the two-ply trees of §1, §3 and §5.
+  const rowY = [24, 104, 184];
+  const ROWS = [[24, "現局面"], [104, "黒の手"], [184, "白の返しの後の点数"]];
+  const BANDS = [[80, "b", "黒が大きい方を選ぶ"], [160, "w", "白が小さい方を選ぶ"]];
+
+  // A two-ply tree that is worked out one black move per click: step i (1..n) lets white pick
+  // under move i and carries that value up; step n + 1 lets black pick at the root.
+  function stepper(cfg) {
+    const { spec, names, f } = cfg, n = spec.length;
+    const vals = spec.map((ls) => Math.min(...ls));
+    const best = vals.indexOf(Math.max(...vals));
+    const topLeaf = Math.max(...spec.flat());
+    const leafX = spec.flat().map((_, i) => cfg.x0 + cfg.gap * i);
+    let k = 0;
+    function render() {
+      const nodes = {}, edges = [];
+      let li = 0;
+      const final = k > n;
+      spec.forEach((ls, i) => {
+        const done = k > i, current = k === i + 1, chosen = final && i === best;
+        const xs = ls.map(() => leafX[li++]);
+        const pick = ls.indexOf(vals[i]);
+        ls.forEach((v, j) => {
+          const shown = !cfg.hideLeaves || done;
+          nodes[`l${i}_${j}`] = { x: xs[j], y: rowY[2], w: Math.min(46, cfg.gap - 8),
+            cls: !shown ? "svg-cell-plain" : j === pick && (current || chosen) ? "svg-hl" : "svg-cell",
+            text: shown ? f(v) : "?", textCls: shown ? "svg-text" : "svg-faint",
+            below: shown && cfg.notes && cfg.notes[`${i}_${j}`] };
+          edges.push(done && j === pick ? { from: `m${i}`, to: `l${i}_${j}`, up: true } : { from: `m${i}`, to: `l${i}_${j}` });
+        });
+        const now = cfg.now ? cfg.now[i] : null;
+        nodes[`m${i}`] = { x: (xs[0] + xs[xs.length - 1]) / 2, y: rowY[1], w: 80,
+          cls: current || chosen ? "svg-hl" : done || now !== null ? "svg-cell" : "svg-cell-plain",
+          text: done ? `${names[i]}：${f(vals[i])}` : now !== null ? `${names[i]}：${f(now)}` : names[i],
+          textCls: done || now !== null ? "svg-text" : "svg-small" };
+        edges.push(chosen ? { from: "r", to: `m${i}`, up: true } : { from: "r", to: `m${i}` });
+      });
+      nodes.r = { x: (nodes.m0.x + nodes[`m${n - 1}`].x) / 2, y: rowY[0], w: 104,
+        cls: final ? "svg-hl" : "svg-cell", text: final ? `現局面：${f(vals[best])}` : "現局面" };
+      draw($(cfg.svg), ROWS, edges, nodes, BANDS);
+
+      const pts = (v) => `${f(v)} 点`;
+      let msg;
+      if (k === 0) msg = cfg.intro;
+      else if (!final) {
+        const i = k - 1, ls = spec[i];
+        msg = `黒が ${names[i]} を打つと、白の返しは ${ls.map(pts).join("・")}の ${ls.length} 通り。` +
+              `白は一番小さい返しを選ぶので、${names[i]} は ${pts(vals[i])}。`;
+        if (Math.max(...ls) === topLeaf) msg += `${names[i]} の下の ${pts(topLeaf)}は、白が選ばないので当てにならない。`;
+      } else {
+        msg = `黒は ${vals.map(pts).join("・")}のうち一番大きい ${names[best]} を打つ。現局面の点数は ${pts(vals[best])}になる。` + (cfg.finalNote ? cfg.finalNote(names[best]) : "");
+      }
+      $(cfg.status).textContent = msg;
+      $(cfg.next).textContent = k < n ? `${names[k]} を調べる` : "黒が選ぶ";
+      $(cfg.next).disabled = final;
+    }
+    $(cfg.next).addEventListener("click", () => { k++; render(); });
+    $(cfg.reset).addEventListener("click", () => { k = 0; render(); });
+    return render;
+  }
+
   function pressGroup(attr, value) {
     document.querySelectorAll(`[${attr}]`).forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute(attr) === value)));
   }
 
   // ---------------------------------------------------------------- §1
-  function s1(mode) {
-    pressGroup("data-s1", mode);
-    const F = L.FIG11, reply = mode === "reply";
-    const worst = { A: Math.min(...F.A.replies), B: Math.min(...F.B.replies) };
-    const chosen = reply ? (worst.A > worst.B ? "A" : "B") : (F.A.now > F.B.now ? "A" : "B");
-    const nodes = {
-      r: { x: 370, y: 24, w: 80, cls: "svg-cell", text: "現局面" },
-      A: { x: 270, y: 94, w: 92, cls: chosen === "A" ? "svg-hl" : "svg-cell", text: reply ? `A：最悪 ${signed(worst.A)}` : `A：${signed(F.A.now)}` },
-      B: { x: 470, y: 94, w: 92, cls: chosen === "B" ? "svg-hl" : "svg-cell", text: reply ? `B：最悪 ${signed(worst.B)}` : `B：${signed(F.B.now)}` },
-    };
-    const leaves = [["a1", "A", 220, F.A.replies[0]], ["a2", "A", 320, F.A.replies[1]], ["b1", "B", 420, F.B.replies[0]], ["b2", "B", 520, F.B.replies[1]]];
-    for (const [id, p, x, v] of leaves) {
-      const isWorst = v === worst[p];
-      nodes[id] = reply
-        ? { x, y: 164, w: 56, cls: isWorst && p === chosen ? "svg-hl" : "svg-cell", text: signed(v), below: id === "a1" ? "角を取られる" : undefined }
-        : { x, y: 164, w: 56, cls: "svg-cell-plain", text: "?", textCls: "svg-faint" };
-    }
-    const edges = [
-      { from: "r", to: "A", cls: chosen === "A" ? "svg-arrow" : "svg-line" },
-      { from: "r", to: "B", cls: chosen === "B" ? "svg-arrow" : "svg-line" },
-      ...leaves.map(([id, p]) => ({ from: p, to: id, cls: reply && p === chosen && nodes[id].cls === "svg-hl" ? "svg-arrow" : "svg-line" })),
-    ];
-    draw($("s1-svg"), [[24, "現局面（黒番）"], [94, "黒が打った後の石の差"], [164, "白が返した後の石の差"]], edges, nodes);
-    $("s1-status").textContent = reply
-      ? `白は黒にとって一番いやな手を返す。A の後は白に角を取られて ${signed(worst.A)}、B の後は最悪でも ${signed(worst.B)}。だから B を打つ。`
-      : `図の数は石の差（黒の石数 − 白の石数）で、大きいほど黒に良い。黒が打った直後は A が ${signed(F.A.now)}、B が ${signed(F.B.now)}。たくさん返す A を打ちたくなるが、白の返しはまだ見ていない。`;
-  }
-  document.querySelectorAll("[data-s1]").forEach((b) => b.addEventListener("click", () => s1(b.dataset.s1)));
+  const F11 = L.FIG11;
+  const s1render = stepper({
+    svg: "s1-svg", status: "s1-status", next: "s1-next", reset: "s1-reset",
+    spec: [F11.A.replies, F11.B.replies], names: ["A", "B"], now: [F11.A.now, F11.B.now], f: signed,
+    hideLeaves: true, x0: 220, gap: 100, notes: { "0_0": "角を取られる" },
+    intro: `数は点数で、ここでは石の差（黒の石数 − 白の石数）。+6 点なら黒が白より 6 個多く、マイナスなら白の方が多い。` +
+           `黒が打った直後は A が ${signed(F11.A.now)} 点、B が ${signed(F11.B.now)} 点。たくさん返す A を打ちたくなるが、白の返しはまだ見ていない。`,
+    finalNote: (m) => `打った直後の点数だけで選ぶと ${F11.A.now > F11.B.now ? "A" : "B"} だったが、白の返しまで見ると ${m} になる。`,
+  });
 
   // ---------------------------------------------------------------- §2
   (function s2board() {
@@ -434,47 +489,26 @@ const Logic = (() => {
   }
   $("s2-n").addEventListener("input", s2);
 
-  // ---------------------------------------------------------------- tree layout (§3, §5)
+  // ---------------------------------------------------------------- tree layout (§5)
   function layoutTree(root) {
     const pos = {};
     const leaves = [];
     (function walk(n) { if (n.leaf) leaves.push(n); else n.children.forEach(walk); })(root);
     leaves.forEach((n, i) => (pos[n.id] = 182 + 46 * i));
-    (function place(n) { if (n.leaf) return; n.children.forEach(place); pos[n.id] = pos[n.children[1].id]; })(root);
+    (function place(n) {
+      if (n.leaf) return;
+      n.children.forEach(place);
+      pos[n.id] = (pos[n.children[0].id] + pos[n.children[n.children.length - 1].id]) / 2;
+    })(root);
     return pos;
   }
-  const rowY = [24, 104, 184];
-  const ROWS = [[24, "黒の番：大きい方"], [104, "白の番：小さい方"], [184, "局面の点数"]];
 
   // ---------------------------------------------------------------- §3
-  const s3 = { step: 0, root: L.buildTree(L.FIG31) };
-  function s3render() {
-    const t = s3.root, pos = layoutTree(t), k = s3.step;
-    const bestA = t.children.reduce((a, c) => (L.minimax(c) > L.minimax(a) ? c : a));
-    const nodes = {}, edges = [];
-    nodes[t.id] = { x: pos[t.id], y: rowY[0], w: 56, cls: k >= 2 ? "svg-hl" : "svg-cell-plain", text: k >= 2 ? String(L.minimax(t)) : "?", textCls: k >= 2 ? "svg-text" : "svg-faint" };
-    for (const c of t.children) {
-      const v = L.minimax(c);
-      const onPath = k >= 2 && c === bestA;
-      nodes[c.id] = { x: pos[c.id], y: rowY[1], w: 56, cls: onPath ? "svg-hl" : k >= 1 ? "svg-cell" : "svg-cell-plain",
-                      text: k >= 1 ? `${c.name}：${v}` : c.name, textCls: k >= 1 ? "svg-text" : "svg-small" };
-      edges.push({ from: t.id, to: c.id, cls: onPath ? "svg-arrow" : "svg-line" });
-      for (const g of c.children) {
-        const min = k >= 1 && g.value === v && c.children.find((x) => x.value === v) === g;
-        nodes[g.id] = { x: pos[g.id], y: rowY[2], w: 38, cls: min && (k === 1 || onPath) ? "svg-hl" : "svg-cell", text: String(g.value) };
-        edges.push({ from: c.id, to: g.id, cls: min && (k === 1 || onPath) ? "svg-arrow" : "svg-line" });
-      }
-    }
-    draw($("s3-svg"), ROWS, edges, nodes);
-    $("s3-status").textContent = [
-      "黒の手 A・B・C の後に、白の返しが 3 通りずつある。一番下の数は、その局面が黒にとってどれだけ良いかを表す点数で、大きいほど黒に良い。§1 の石の差も点数の一つである。",
-      `白は黒の点数が一番小さくなる返しを打つ。だから A は ${L.minimax(t.children[0])}、B は ${L.minimax(t.children[1])}、C は ${L.minimax(t.children[2])}。C の先の 14 は、白が許さないので当てにならない。`,
-      `黒はその中で一番大きい手を打つ。黒の点数は ${L.minimax(t)} で、手 ${bestA.name} を打つ。`,
-    ][k];
-    $("s3-next").disabled = k >= 2;
-  }
-  $("s3-next").addEventListener("click", () => { s3.step++; s3render(); });
-  $("s3-reset").addEventListener("click", () => { s3.step = 0; s3render(); });
+  const s3render = stepper({
+    svg: "s3-svg", status: "s3-status", next: "s3-next", reset: "s3-reset",
+    spec: L.FIG31, names: ["A", "B", "C"], f: String, x0: 182, gap: 46,
+    intro: "§1 と同じことを、黒の手 A・B・C の 3 つで行う。一番下の数は、その局面が黒にとってどれだけ良いかを表す点数で、大きいほど黒に良い。§1 の石の差も点数の一つである。",
+  });
 
   // ---------------------------------------------------------------- §4
   function s4(mode) {
@@ -507,8 +541,8 @@ const Logic = (() => {
     el(svg, "text", { x: 360, y: 140, class: "svg-small" }, "（双方の最善の進行だけを描く）");
     if (beyond) el(svg, "text", { x: 270, y: 290 - 4, class: "svg-small" }, "白が角を取る");
     $("s4-status").textContent = beyond
-      ? `止めた 1 手先では、A の進行で白が角を取り ${signed(F.A.beyond)} まで下がる。B は ${signed(F.B.beyond)}。本当は B が良い手であった。3 手先の点数に角の危なさを入れておけば、A を高く見すぎずに済む。`
-      : `3 手先で読むのを止め、その局面に点数を付けると A が ${signed(F.A.cut)}、B が ${signed(F.B.cut)}。CPU は A を打つ。その先は見ていない。`;
+      ? `止めた 1 手先では、A の進行で白が角を取り ${signed(F.A.beyond)} 点まで下がる。B は ${signed(F.B.beyond)} 点。本当は B が良い手であった。3 手先の点数に角の危なさを入れておけば、A を高く見すぎずに済む。`
+      : `3 手先で読むのを止め、その局面に点数を付けると A が ${signed(F.A.cut)} 点、B が ${signed(F.B.cut)} 点。CPU は A を打つ。その先は見ていない。`;
   }
   document.querySelectorAll("[data-s4]").forEach((b) => b.addEventListener("click", () => s4(b.dataset.s4)));
 
@@ -561,26 +595,26 @@ const Logic = (() => {
       };
       n.children.forEach((c) => { edges.push({ from: n.id, to: c.id, cls: pruned.has(c.id) ? "svg-line svg-dash" : "svg-line" }); walk(c); });
     })(t);
-    draw($("s5-svg"), ROWS, edges, nodes);
+    draw($("s5-svg"), ROWS, edges, nodes, BANDS);
 
     let msg;
     if (s5.step === 0) msg = "黒の手 A から順に、白の返しを左から 1 つずつ調べる。「次へ」で進める。";
     else if (last.t === "cut" || applied.slice(s5.stops[s5.step - 1]).some((e) => e.t === "cut")) {
       const c = applied.slice(s5.stops[s5.step - 1]).find((e) => e.t === "cut");
       const n = (function find(x) { if (x.id === c.id) return x; for (const k of x.children) { const r = find(k); if (r) return r; } })(t);
-      msg = `白に黒の点数が ${c.best} になる返しがあるので、${n.name} は ${c.best} 以下と決まり、A の ${fmt(c.alpha)} に届かない。${n.name} は候補から外し、白の残り ${c.pruned.length} 通りの返しは調べない。`;
+      msg = `白に ${c.best} 点の返しがあるので、白は ${n.name} の後で ${c.best} 点以下の返しを選ぶ。${n.name} は ${c.best} 点以下と決まり、A の ${fmt(c.alpha)} 点より小さい。黒は ${n.name} を打たないので、白の残り ${c.pruned.length} 通りの返しは調べない。`;
     } else {
       const leaf = applied.slice(s5.stops[s5.step - 1]).find((e) => e.t === "leaf");
-      msg = `白の返しの後の局面の点数は ${leaf.value}（調べた局面は ${leaves} つ目）。`;
+      msg = `白の返しの点数は ${leaf.value} 点（調べた返しは ${leaves} つ目）。`;
       const ex = applied.slice(s5.stops[s5.step - 1]).filter((e) => e.t === "exit" && e.parent === t.id);
       if (ex.length && !finished) {
         const nm = nodes[ex[0].id].text.split("：")[0], v = fmt(ex[0].value);
-        msg += `${nm} の下の白の返しを全部見た。白は一番小さい ${v} になる返しを選ぶので、${nm} を打つと点数は ${v} になる。` +
-               `黒は ${nm} を打てば ${fmt(alphaRoot)} は確保できるので、残りの手は ${fmt(alphaRoot)} より良くなるかだけを調べればよい。`;
+        msg += `${nm} の下の白の返しを全部見た。白は一番小さい返しを選ぶので、${nm} は ${v} 点。` +
+               `黒は ${nm} を打てば ${fmt(alphaRoot)} 点になるので、残りの手は ${fmt(alphaRoot)} 点より大きくなるかだけを調べればよい。`;
       }
     }
     if (finished && s5.step > 0) msg += "　";
-    if (finished) msg += `黒は A を打ち、点数は ${done[t.id].v}。全部調べた場合（§3）と同じ答えを、9 局面中 ${leaves} 局面に点数を付けるだけで出した。`;
+    if (finished) msg += `黒は ${done[t.id].v} 点の A を打つ。全部調べた場合（§3）と同じ答えを、9 通り中 ${leaves} 通りの返しを調べるだけで出した。`;
     $("s5-status").textContent = msg;
     $("s5-next").disabled = $("s5-all").disabled = finished;
   }
@@ -601,7 +635,7 @@ const Logic = (() => {
       `<thead><tr><th>結果</th><th>出典</th><th>実際</th><th>期待</th></tr></thead><tbody>${rows.join("")}</tbody></table></div></div>`;
   }
 
-  s1("now");
+  s1render();
   s2();
   s3render();
   s4("cut");
