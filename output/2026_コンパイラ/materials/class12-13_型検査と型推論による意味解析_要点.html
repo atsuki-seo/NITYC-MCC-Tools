@@ -1,0 +1,1541 @@
+<!DOCTYPE html>
+<!--
+  Companion page to class12-13_型検査と型推論による意味解析.html.
+  Each section states its point first, then shows one live example with a
+  single control, then one line on what the example showed. The page is
+  meant to convey the lecture on its own, without the main page.
+
+  Subject: the small language of the main page (types 整数, 真偽値, 実数;
+  typing rules of table 3-1) and a type checker that follows the procedures
+  of section 7 of the main page. Every program on this page is taken from the
+  main page. One lexer/parser, one checker and one inference engine serve all
+  sections; the logic script holds them and CHECKS compares their output with
+  the values stated in the main page (open the page with #check).
+
+  Not in the main page (labelled on screen where it appears):
+    - Section 1: the name of the declaration pattern "変数 識別子 : 型 ← 式".
+    - Section 2: how the checker treats "… を表示する" (it only checks the
+      expressions; table 3-1 has no rule for it) and the real constant 0.5
+      typed as 実数.
+    - Section 4: the columns 13 and 21 in the reports for p and q, counted
+      the way table 4-1 counts columns.
+    - Section 6: the type variable β for k, the call equation
+      "(α) → t1 = (β) → t2", the equation "真偽値 = t1" for the written return
+      type, and the numbering of the equations of figure 6-1.
+    - The position of a binary-operation node is its operator token (used only
+      by CHECKS for table 7-4 and question 7-1).
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="parent-material" content="class12-13_型検査と型推論による意味解析.html">
+<title>型検査と型推論による意味解析 — 要点と動く例 | コンパイラ</title>
+<link rel="icon" href="assets/kousho.svg">
+<link rel="stylesheet" href="assets/material.css">
+<style>
+  :root { color-scheme: light dark; }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  .lead { font-size: 0.95rem; }
+  .flow {
+    display: flex; flex-wrap: wrap; gap: 0.3rem 0.4rem; align-items: center;
+    font-size: 0.75rem; margin: 0.8rem 0 0; padding: 0; list-style: none;
+  }
+  .flow li { margin: 0; }
+  .flow a {
+    display: inline-block; padding: 0.15rem 0.6rem; border: 1px solid var(--c-accent);
+    border-radius: 1rem; color: var(--c-accent); text-decoration: none; background: var(--c-surface);
+  }
+  .flow .arrow { color: var(--c-muted); }
+
+  .point {
+    border-left: 6px solid var(--c-accent); background: var(--c-accent-soft);
+    padding: 0.8rem 1rem; border-radius: 0 0.3rem 0.3rem 0; margin: 0 0 1rem; font-size: 0.92rem;
+  }
+  .point p { margin: 0.35rem 0; }
+  .point p:first-of-type { margin-top: 0; }
+  .point p:last-child { margin-bottom: 0; }
+  .tag {
+    display: block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; color: var(--c-accent);
+    margin-bottom: 0.2rem;
+  }
+  .demo {
+    border: 1px solid var(--c-line); border-radius: 0.4rem; padding: 0.8rem 0.9rem;
+    background: var(--c-bg); margin: 0;
+  }
+  .demo .tag { color: var(--c-quiz); }
+  .how { font-size: 0.8rem; color: var(--c-muted); margin: 0 0 0.6rem; }
+  .src-note { font-size: 0.68rem; color: var(--c-muted); margin: 0.5rem 0 0; }
+  .takeaway { font-size: 0.9rem; margin: 1rem 0 0; padding-left: 1.4em; text-indent: -1.4em; }
+  .takeaway::before { content: "→ "; color: var(--c-accent); font-weight: 700; }
+  .more { font-size: 0.72rem; text-align: right; margin: 0.6rem 0 0; }
+  .more a { color: var(--c-muted); }
+
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0 0 0.6rem;
+    font-size: 0.78rem;
+  }
+  .controls .lbl { color: var(--c-muted); font-variant-numeric: tabular-nums; }
+  button.chip {
+    font: inherit; font-size: 0.72rem; line-height: 1.5; padding: 0.2rem 0.7rem; min-height: 2rem;
+    border: 1px solid var(--c-accent); border-radius: 1rem; background: var(--c-surface);
+    color: var(--c-accent); cursor: pointer;
+  }
+  button.chip[aria-pressed="true"] { background: var(--c-accent); color: var(--c-surface); }
+  button.chip:disabled { opacity: 0.4; cursor: default; }
+  button.chip:focus-visible { outline: 3px solid var(--c-accent); outline-offset: 2px; }
+  .stage { overflow-x: auto; overflow-y: hidden; }
+  .demo > .stage + .stage { margin-top: 0.7rem; }
+  .msg { font-size: 0.8rem; margin: 0.6rem 0 0; padding: 0.45rem 0.7rem; border-radius: 0.3rem; background: var(--c-code-bg); min-height: 2.2em; line-height: 1.7; }
+  .msg code { background: var(--c-surface); }
+  .who { display: block; font-size: 0.68rem; color: var(--c-muted); font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; margin-bottom: 0.15rem; overflow-wrap: anywhere; }
+  .sub { font-size: 0.72rem; font-weight: 700; color: var(--c-muted); margin: 0.2rem 0 0.25rem; }
+  .panels { display: flex; flex-wrap: wrap; gap: 0.6rem 1.4rem; align-items: flex-start; }
+  .panels > div { min-width: 0; max-width: 100%; }
+  .grow { flex: 1 1 14rem; }
+
+  /* program listing */
+  .prog { list-style: none; margin: 0; padding: 0; font-size: 0.76rem; line-height: 1.6; }
+  .prog li { margin: 0; padding: 0.05rem 0.4rem 0.05rem 0.2rem; border-left: 4px solid transparent; white-space: nowrap; }
+  .prog li.cur { background: var(--c-warn-soft); border-left-color: var(--c-warn); }
+  .prog .ln { display: inline-block; min-width: 1.8em; color: var(--c-muted); font-variant-numeric: tabular-nums; }
+  .prog code { background: none; padding: 0; white-space: pre; font-size: 1em; }
+  .prog .tok { outline: 2px solid var(--c-warn); outline-offset: 1px; border-radius: 2px; }
+  .prog .ann { white-space: normal; font-size: 0.68rem; color: var(--c-muted); margin: 0 0 0.15rem 1.8em; line-height: 1.5; }
+  .prog .ann.ok { color: var(--c-quiz); }
+  .prog .ann.err { color: var(--c-warn); font-weight: 700; }
+  .prog .ann code { white-space: normal; }
+  .prog li.gap { color: var(--c-muted); font-size: 0.68rem; }
+
+  /* symbol tables */
+  .st-wrap { display: flex; flex-direction: column; gap: 0.35rem; }
+  table.st { width: auto; min-width: 0; font-size: 0.7rem; }
+  table.st caption { caption-side: top; text-align: left; font-size: 0.66rem; color: var(--c-muted); padding-bottom: 0.1rem; }
+  table.st th, table.st td { padding: 0.12rem 0.55rem; white-space: nowrap; }
+  table.st tr.hit td { background: var(--c-warn-soft); font-weight: 700; }
+  table.st tr.add td { background: var(--c-quiz-soft); font-weight: 700; }
+  table.st td.empty { color: var(--c-muted); }
+  table.st.gone { opacity: 0.6; }
+  table.st.gone th, table.st.gone td { border-style: dashed; }
+
+  /* error list */
+  .errs { list-style: none; padding: 0; margin: 0; font-size: 0.7rem; }
+  .errs li { margin: 0.1rem 0; padding: 0.1rem 0.4rem; font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; border-left: 4px solid transparent; }
+  .errs li.new { background: var(--c-warn-soft); border-left-color: var(--c-warn); }
+  .errs li.none { font-family: inherit; color: var(--c-muted); }
+
+  /* tables in demos */
+  table.mini { width: auto; min-width: 0; font-size: 0.7rem; }
+  table.mini th, table.mini td { padding: 0.15rem 0.5rem; white-space: nowrap; }
+  table.mini tr.hit td { background: var(--c-warn-soft); font-weight: 700; }
+  table.mini tr.fail td { color: var(--c-warn); font-weight: 700; }
+  table.mini tr.wait td.later { color: var(--c-muted); }
+  .subst { font-size: 0.74rem; margin: 0.5rem 0 0; }
+  .subst code { white-space: normal; }
+
+  /* trees */
+  .tree .edge { stroke: var(--c-muted); stroke-width: 1.6; }
+  .tree .box { fill: var(--c-surface); stroke: var(--c-line); stroke-width: 2; }
+  .tree .box.done { fill: var(--c-accent-soft); stroke: var(--c-accent); }
+  .tree .box.cur { fill: var(--c-warn-soft); stroke: var(--c-warn); stroke-width: 3; }
+  .tree .lab { fill: var(--c-text); font-size: 16px; text-anchor: middle; font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; }
+  .tree .ty { fill: var(--c-quiz); font-size: 14px; font-weight: 700; text-anchor: middle; }
+  .tree .ty.err { fill: var(--c-warn); }
+  .tree .ty.wait { fill: var(--c-muted); font-weight: 400; }
+  .tree .note { fill: var(--c-warn); font-size: 14px; text-anchor: middle; }
+  .tree .note.quiet { fill: var(--c-muted); }
+  .tree .ord { fill: var(--c-muted); font-size: 14px; text-anchor: end; font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; }
+  .tree .cap { fill: var(--c-muted); font-size: 14px; text-anchor: start; }
+
+  table.check { font-size: 0.66rem; min-width: 0; }
+  table.check td { overflow-wrap: anywhere; }
+  table.check td.ok { color: var(--c-quiz); font-weight: 700; white-space: nowrap; }
+  table.check td.ng { color: var(--c-warn); font-weight: 700; white-space: nowrap; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc-head">
+  <p class="eyebrow"><img class="crest" src="assets/kousho.svg" alt="" aria-hidden="true">弓削商船高等専門学校 情報工学科 5年 後期<br>
+  コンパイラ</p>
+  <h1>型検査と型推論による意味解析 — 要点と動く例</h1>
+  <p class="doc-meta">担当: 瀬尾敦生 ／ 2026年度</p>
+</header>
+
+<div class="note">
+  <span class="label">解説ページ</span>
+  <p>
+    各節の詳しい説明・図・確認問題は、解説ページ「<a href="class12-13_型検査と型推論による意味解析.html">型検査と型推論による意味解析</a>」にある。
+  </p>
+</div>
+
+<div id="check-area"></div>
+
+<section id="s0">
+  <h2>この回の話</h2>
+  <div class="point">
+    <span class="tag">一言で</span>
+    <p>
+      構文解析が組み立てた木について、名前をその宣言に結び付け（<strong>記号表</strong>）、各節点の型が規則に合うかを確かめ（<strong>型検査</strong>）、
+      見つけた誤りを位置付きで報告する。これが意味解析である。型が書かれていない箇所は、型の等式を集めて解き（<strong>型推論</strong>）、そのうえで同じ検査を行う。
+    </p>
+  </div>
+  <p class="lead">
+    全節で、解説ページの小さな言語（型は整数・真偽値・実数、型規則は解説ページの表 3-1）で書いたプログラムを、
+    解説ページ §7 の手続きどおりに動く型検査器にかけて確かめる。プログラムはどれも解説ページに載っているものである。
+    各節は、要点を先に書き、動く例で確かめ、例から分かることを一行で締める。
+  </p>
+  <ol class="flow">
+    <li><a href="#s1">構文の外にある誤り</a></li><li class="arrow">→</li>
+    <li><a href="#s2">記号表とスコープ</a></li><li class="arrow">→</li>
+    <li><a href="#s3">型検査</a></li><li class="arrow">→</li>
+    <li><a href="#s4">誤りの報告</a></li><li class="arrow">→</li>
+    <li><a href="#s5">型推論</a></li><li class="arrow">→</li>
+    <li><a href="#s6">書くか推論させるか</a></li><li class="arrow">→</li>
+    <li><a href="#s7">型検査器の実装</a></li>
+  </ol>
+</section>
+
+<!-- ============ 1 ============ -->
+<section id="s1">
+  <h2><span class="num">1</span>構文が正しくても成り立たないプログラム</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      構文解析は、トークンの並びが文法に合えば <span class="term">抽象構文木</span><span class="en">(abstract syntax tree, AST)</span> を組み立てる。
+      しかし文法が決めるのは語の並び方だけであり、<strong>名前が何を指すか、値がどの型を持つかは文法の外にある</strong>。
+    </p>
+    <p>
+      それを調べる工程が <span class="term">意味解析</span><span class="en">(semantic analysis)</span> である。
+      抽象構文木を受け取り、各節点に型を書き込んだ <span class="term">注釈付き構文木</span><span class="en">(annotated syntax tree)</span> と、見つかった誤りの一覧を出す。
+      誤りが一件でもあれば、後段（最適化・コード生成）には進まない。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">解説ページ §1 の 4 行のプログラムを、構文解析と意味解析のそれぞれが読む。切り替えると、各行の下の判定が変わる。</p>
+    <div class="controls" role="group" aria-label="読む工程">
+      <button type="button" class="chip" data-s1="syntax" aria-pressed="true">構文解析が読む</button>
+      <button type="button" class="chip" data-s1="semantic" aria-pressed="false">意味解析が読む</button>
+    </div>
+    <div class="stage" id="s1-prog"></div>
+    <p class="msg" id="s1-msg" aria-live="polite"></p>
+    <p class="src-note">宣言の並びを「変数 識別子 : 型 ← 式」と書く名前は、このページで付けたもの。「使った情報」は解説ページ 表 1-1 の「検出に要する情報」である。</p>
+  </div>
+  <p class="takeaway">4 行とも並び方は正しく、構文解析はすべて受理する。4 件の誤りは、宣言の記録（記号表）と型の規則を引いて初めて見つかる。</p>
+  <p class="more"><a href="class12-13_型検査と型推論による意味解析.html#s1">詳しい説明（1 節）</a></p>
+</section>
+
+<!-- ============ 2 ============ -->
+<section id="s2">
+  <h2><span class="num">2</span>記号表とスコープ — 名前を宣言に結び付ける</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      宣言を読んだら名前・型・宣言位置を記録し、使用箇所では名前で探す。この記録が <span class="term">記号表</span><span class="en">(symbol table)</span> である。
+      操作は、項目を加える<strong>登録</strong>と、名前から項目を引く<strong>探索</strong>の二つで、探索で見つからない名前は未宣言である。
+    </p>
+    <p>
+      名前の宣言が有効な範囲を <span class="term">スコープ</span><span class="en">(scope)</span> と呼ぶ。記号表はスコープごとの表を積み重ねて持ち、
+      ブロックに入ると空の表を一枚積み、出るとその表を取り除く。探索はいちばん上（内側）の表から外側へ進み、最初に見つかった項目を採る。
+      名前の指す宣言がソースの入れ子だけで決まるこの方式を <span class="term">静的スコープ</span><span class="en">(static scope)</span>、
+      内側の宣言が外側の同名の宣言を見えなくすることを <span class="term">覆い隠し</span><span class="en">(shadowing)</span> と呼ぶ。
+    </p>
+    <p>
+      登録のときは、いちばん上の表だけを調べる。そこに同じ名前があれば <strong>重複宣言</strong>、外側の表にあるだけなら覆い隠しで、誤りではない。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">解説ページ 図 2-2 の 7 行のプログラムを、検査器が先頭から読む。「次へ」で記号表への操作（積む・登録・探索・取り除く）を一つずつ進める。宣言位置は「行:列」で書く。</p>
+    <div class="controls">
+      <button type="button" class="chip" id="s2-next">次へ ▶</button>
+      <button type="button" class="chip" id="s2-reset">最初から</button>
+      <span class="lbl" id="s2-count"></span>
+    </div>
+    <div class="panels">
+      <div class="stage"><p class="sub">プログラム</p><div id="s2-prog"></div></div>
+      <div class="stage"><p class="sub">記号表（上が内側。探索は上の表から下の表へ）</p><div id="s2-st"></div></div>
+    </div>
+    <p class="msg" id="s2-msg" aria-live="polite"></p>
+    <p class="src-note">「… を表示する」は、式の型を求めるだけで規則を課さない文として扱う（解説ページの表 3-1 にはこの文の規則が無い）。</p>
+  </div>
+  <p class="takeaway">同じ x でも、5 行目では 3 行目で積んだ表の 4 行目の宣言（実数）に、7 行目では大域の表の 1 行目の宣言（整数）に結び付く。4 行目の登録で大域の x を重複宣言としないのは、調べるのがいちばん上の表だけだからである。</p>
+  <p class="more"><a href="class12-13_型検査と型推論による意味解析.html#s2">詳しい説明（2 節）</a></p>
+</section>
+
+<!-- ============ 3 ============ -->
+<section id="s3">
+  <h2><span class="num">3</span>型検査 — 構文木をたどって型規則を当てはめる</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      <span class="term">型検査</span><span class="en">(type checking)</span> は、抽象構文木の各節点の型を求め、言語の規則に合うかを判定する。
+      この規則を <span class="term">型規則</span><span class="en">(typing rule)</span> と呼び、「前提: 子の型が〜 → 結論: この節点の型は〜」の形で書く。
+      例えば + の規則は「前提 左が整数、右が整数 → 結論 整数」である。変数の型は記号表から得る。
+    </p>
+    <p>
+      規則は子の型を前提とするので、子を全て検査してから親を検査する <span class="term">後順走査</span><span class="en">(post-order traversal)</span> でたどる。
+      <strong>型は葉で決まり、規則を一段ずつ当てはめながら根へ向かって決まっていく。</strong>
+      前提が満たされない節点が、型の不整合の場所である。文の節点は型を持たず、規則を満たすかだけを判定する。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">解説ページ 図 3-2 の文 <code>もし n &lt; 10 ならば n ← n + 真</code> を検査する（記号表には n : 整数 が宣言済みとする）。「次へ」で節点を一つずつ、後順走査の順に検査する。</p>
+    <div class="controls">
+      <button type="button" class="chip" id="s3-next">次へ ▶</button>
+      <button type="button" class="chip" id="s3-reset">最初から</button>
+      <span class="lbl" id="s3-count"></span>
+    </div>
+    <div class="stage" id="s3-tree"></div>
+    <p class="msg" id="s3-msg" aria-live="polite"></p>
+  </div>
+  <p class="takeaway">条件 n &lt; 10 は真偽値になり、条件分岐の規則を満たす。本体の + は右の子が真偽値で前提が破れ、ここが誤りの場所になる。その上の代入も規則を満たせないが、原因は + にある。</p>
+  <p class="more"><a href="class12-13_型検査と型推論による意味解析.html#s3">詳しい説明（3 節）</a></p>
+</section>
+
+<!-- ============ 4 ============ -->
+<section id="s4">
+  <h2><span class="num">4</span>意味エラーの検出と報告</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      型検査や記号表の探索で見つかった誤りを <span class="term">意味エラー</span><span class="en">(semantic error)</span> と呼ぶ。
+      報告は「行:列: 種類: 内容」の一行にまとめ、<strong>位置</strong>・<strong>誤りの種類</strong>・<strong>期待したものと実際のもの</strong>を示す。
+      §1 の例に出た <code>1:1: 型の不整合: 整数 の変数 n に 真偽値 の値は入れられない</code> では、1:1 が位置（行:列。列は行頭からの文字の位置）、型の不整合が種類、
+      「整数 の変数」が期待したもの、「真偽値 の値」が実際のものである。重複宣言の <code>2:1: 重複宣言: n は既に 1:1 で宣言されている</code> では、
+      記号表に記録した先の宣言位置 1:1 を <strong>関連する位置</strong>として添えている。
+    </p>
+    <p>
+      検査器は最初の誤りで止まらず、一覧に記録して検査を続ける。ただし、型が決まらない節点があると、その上の節点も次々に前提を破り、一つの原因から報告が連鎖する。
+      そこで型が決まらなかった節点には <span class="term">誤り型</span><span class="en">(error type)</span> を与え、
+      子に誤り型がある節点は、報告せずに誤り型を親へ渡す。抑えるのは同じ原因の報告だけで、兄弟の部分木にある別の誤りは別に報告する。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">解説ページ 確認問題 4-1 の宣言文 <code>変数 r : 整数 ← p * 2 + q</code> を検査する（p と q は宣言されていない）。「次へ」で節点を一つずつ、後順走査の順に検査する。</p>
+    <div class="controls">
+      <button type="button" class="chip" id="s4-next">次へ ▶</button>
+      <button type="button" class="chip" id="s4-reset">最初から</button>
+      <span class="lbl" id="s4-count"></span>
+    </div>
+    <div class="stage" id="s4-tree"></div>
+    <p class="sub">誤り一覧（行:列: 種類: 内容）</p>
+    <ul class="errs" id="s4-errs" aria-live="polite"></ul>
+    <p class="msg" id="s4-msg" aria-live="polite"></p>
+    <p class="src-note">報告の列 13・21 は、このページで数えたもの（数え方は解説ページ 表 4-1 と同じ）。</p>
+  </div>
+  <p class="takeaway">報告は p と q の 2 件で、* ・ + ・宣言文は誤り型を受け取って報告しない。誤り型が無ければ、この 3 箇所でも報告して 5 件になる。</p>
+  <p class="more"><a href="class12-13_型検査と型推論による意味解析.html#s4">詳しい説明（4 節）</a></p>
+</section>
+
+<!-- ============ 5 ============ -->
+<section id="s5">
+  <h2><span class="num">5</span>型推論 — 書かれていない型を求める</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      書かれていない型を、型規則に基づいて処理系が求めることを <span class="term">型推論</span><span class="en">(type inference)</span> と呼ぶ。
+      型推論は型検査を省くものではなく、<strong>型を求めたうえで型検査を行う</strong>ものであり、静的型付けの一種である。
+    </p>
+    <p>
+      引数のように使われ方からしか型が分からない名前があるため、検査を二段階に分ける。
+      まず <strong>制約の生成</strong>: 型の分からない箇所に <span class="term">型変数</span><span class="en">(type variable)</span> α, β, t1 … を置き、
+      後順走査で各節点の型規則を等式として書き出す。この等式を <span class="term">型制約</span><span class="en">(type constraint)</span> と呼ぶ。検査ではその場で前提を判定したが、推論では判定を保留して等式として記録する。
+    </p>
+    <p>
+      次に <strong>制約の解決</strong>: 等式を一本ずつ取り出し、それまでに決まった「型変数 → 型」の対応の集まり（<span class="term">置換</span><span class="en">(substitution)</span>）を当てはめてから処理する。
+      両辺が同じ型なら何もしない。一方が型変数なら置換に加える。両辺が同じ形の複合型（関数型など）なら部分どうしの等式に分ける。両辺が異なる型なら解が無く、型の誤りとして報告する。
+      この手続きを <span class="term">単一化</span><span class="en">(unification)</span> と呼ぶ。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">解説ページ 図 5-2 の関数 <code>g(x) = もし x ならば x + 1 そうでなければ 0</code> の型を推論する。「次へ」で、前半は等式を一本ずつ書き出し、後半は等式を一本ずつ単一化する。</p>
+    <div class="controls">
+      <button type="button" class="chip" id="s5-next">次へ ▶</button>
+      <button type="button" class="chip" id="s5-reset">最初から</button>
+      <span class="lbl" id="s5-count"></span>
+    </div>
+    <div class="stage" id="s5-tree"></div>
+    <div class="stage"><table class="mini" id="s5-cons"></table></div>
+    <p class="subst" id="s5-subst"></p>
+    <p class="msg" id="s5-msg" aria-live="polite"></p>
+  </div>
+  <p class="takeaway">x の型 α は、+ の左の子として整数と決まる。条件の等式 (4) に置換を当てはめると 整数 = 真偽値 となり、同じ x に二つの使用箇所が異なる型を要求していることが、単一化の失敗として見つかる。</p>
+  <p class="more"><a href="class12-13_型検査と型推論による意味解析.html#s5">詳しい説明（5 節）</a></p>
+</section>
+
+<!-- ============ 6 ============ -->
+<section id="s6">
+  <h2><span class="num">6</span>型を書くか、推論させるか</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      型の扱いには、全ての型を書く型注釈による検査、関数の引数と戻り値だけ書いて変数は推論する局所的な型推論、原則として書かない全体の型推論、
+      変換時には検査しない動的型付けがある。<strong>推論させる範囲が広いほど記述は減るが、誤りの報告位置が原因から離れうる。</strong>
+    </p>
+    <p>
+      単一化は、二つの要求が衝突した時点で失敗を報告する。どちらの要求が誤りかは等式からは決まらないため、報告されるのは後から処理された使用箇所であり、誤りを書いた箇所とは限らない。
+      関数の境界で型を書かせると、推論がそこで区切られ、報告が書いた箇所の近くに留まる。
+    </p>
+    <p>
+      意味解析が節点に書き込んだ型は、誤りの検出のほか、命令の選択（整数の加算か浮動小数点の加算か）、記憶域の大きさの決定、暗黙の型変換の挿入、開発環境の補完や誤りの表示に使われる。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">解説ページ 図 6-1 の例。正の数かを調べる関数 isPos を <code>n &gt; 0</code> と書くつもりで <code>n + 0</code> と書き、40 行目で条件として使う。戻り値の型を書くかを切り替えると、等式と、誤りが報告される行が変わる。</p>
+    <div class="controls" role="group" aria-label="戻り値の型">
+      <button type="button" class="chip" data-s6="plain" aria-pressed="true">戻り値の型を書かない</button>
+      <button type="button" class="chip" data-s6="typed" aria-pressed="false">戻り値の型 → 真偽値 を書く</button>
+    </div>
+    <div class="stage" id="s6-prog"></div>
+    <div class="stage"><table class="mini" id="s6-cons"></table></div>
+    <p class="msg" id="s6-msg" aria-live="polite"></p>
+    <p class="src-note">k の型変数 β、呼び出しの等式、戻り値の型の等式とその番号は、このページで補ったもの（解説ページは、1 行目からの「戻り値は整数」と 40 行目からの「条件なので真偽値」の二つの制約を述べている）。</p>
+  </div>
+  <p class="takeaway">書かない場合、1 行目は整数を返す関数として矛盾なく推論され、衝突は 40 行目で初めて現れる。→ 真偽値 と書くと、1 行目の時点で本体と食い違い、誤りを書いた行で報告される。</p>
+  <p class="more"><a href="class12-13_型検査と型推論による意味解析.html#s6">詳しい説明（6 節）</a></p>
+</section>
+
+<!-- ============ 7 ============ -->
+<section id="s7">
+  <h2><span class="num">7</span>型検査器の実装の手引き</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      型検査器は、抽象構文木（各節点が種類・子・位置・型の欄を持つ）、記号表（スコープ開始・スコープ終了・登録・探索）、式を検査する手続き（型を返す）、
+      文を検査する手続き、誤りの一覧からなる。<strong>節点の種類ごとに規則を一つずつ実装する。</strong>
+    </p>
+    <p>
+      演算子の規則は「演算子と左右の型の組 → 結果の型」の表（演算規則の表）として持ち、表に無い組を引いたら型の不整合を記録して誤り型を返す。
+      宣言は初期化式を検査してから登録し、初期化式に誤りがあっても名前は登録する。誤りは一覧に記録して検査を続け、最後に位置の順に報告する。一覧が空でなければ後段に渡さない。
+    </p>
+    <p>
+      検証は、誤りの種類ごとにそれだけを含む入力を一つずつ用意して行う。誤りが無い入力で誤りを報告しないことも確かめる。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">解説ページ 表 7-5 の 5 行のプログラムを検査器にかける。「次へ」で手続きを一つずつ進め、記号表・書き込んだ型・誤り一覧の変化を見る。</p>
+    <div class="controls">
+      <button type="button" class="chip" id="s7-next">次へ ▶</button>
+      <button type="button" class="chip" id="s7-reset">最初から</button>
+      <span class="lbl" id="s7-count"></span>
+    </div>
+    <div class="panels">
+      <div class="stage grow"><p class="sub">プログラムと書き込んだ型</p><div id="s7-prog"></div></div>
+      <div class="stage"><p class="sub">記号表（上が内側）</p><div id="s7-st"></div></div>
+      <div class="stage"><p class="sub">演算規則の表（解説ページ 表 7-3）</p><table class="mini" id="s7-ops"></table></div>
+    </div>
+    <p class="sub">誤り一覧</p>
+    <ul class="errs" id="s7-errs"></ul>
+    <p class="msg" id="s7-msg" aria-live="polite"></p>
+  </div>
+  <p class="takeaway">3 行目の &lt; の型は演算規則の表の行から、4 行目の x と y の型は記号表から来ている。4 行目の誤りを記録した後も検査は続き、5 行目でスコープを終了する。</p>
+  <p class="more"><a href="class12-13_型検査と型推論による意味解析.html#s7">詳しい説明（7 節）</a></p>
+</section>
+
+<!-- ============ 8 ============ -->
+<section id="s8">
+  <h2><span class="num">8</span>総括</h2>
+  <ul>
+    <li>構文が正しくても、名前が何を指すか、値がどの型を持つかは文法の外にある。意味解析は抽象構文木を受け取り、注釈付き構文木と誤りの一覧を出す。</li>
+    <li>記号表はスコープごとの表を積み重ね、宣言を登録し、使用箇所では内側の表から外側へ探索する。重複宣言はいちばん上の表だけで判定する。</li>
+    <li>型規則は子の型を前提とし、節点の型を結論とする。後順走査で葉から根へ型を決め、前提が破れる節点で不整合を見つける。</li>
+    <li>誤りは「行:列: 種類: 内容」で、位置・種類・期待したものと実際のものを示す。誤り型を親へ渡し、一つの原因から報告が連鎖するのを防ぐ。</li>
+    <li>型推論は、型変数を置いて型制約を集め、単一化で解く。両辺が異なる型の等式が現れれば、型の誤りとして検出する。</li>
+    <li>推論の範囲が広いほど記述は減るが、報告位置が原因から離れうる。関数の境界で型を書かせる方式は、その中間をとる。</li>
+    <li>型検査器は、節点の種類ごとの規則、記号表、誤りの一覧を組み合わせる。誤りの種類ごとに一つずつ入力を用意して検証する。</li>
+  </ul>
+</section>
+
+<footer class="doc-foot">
+  <p>コンパイラ／型検査と型推論による意味解析 — 要点と動く例<br>
+  <img class="crest" src="assets/kousho.svg" alt="" aria-hidden="true">弓削商船高等専門学校 情報工学科 5年 後期 ― 担当: 瀬尾敦生</p>
+</footer>
+
+</div>
+
+<!-- Logic only: no DOM access. CHECKS run when the page is opened with #check. -->
+<script id="logic">
+const Logic = (() => {
+  const INT = "整数", BOOL = "真偽値", REAL = "実数", ERR = "誤り型";
+  const TYPES = [INT, BOOL, REAL];
+  const KW = new Set(["ブロック開始", "ブロック終了", "そうでなければ", "を表示する", "真偽値", "ならば", "または",
+                      "変数", "整数", "実数", "関数", "もし", "かつ", "真", "偽", "と"]);
+  const OP_CHARS = "+-*/<>=≠(),:←→…";
+
+  // Typing rules of table 3-1 for binary operators: [operator, left, right, result].
+  const OPS = [
+    ["+", INT, INT, INT], ["-", INT, INT, INT], ["*", INT, INT, INT], ["/", INT, INT, INT],
+    ["<", INT, INT, BOOL], [">", INT, INT, BOOL], ["=", INT, INT, BOOL], ["≠", INT, INT, BOOL],
+    ["かつ", BOOL, BOOL, BOOL], ["または", BOOL, BOOL, BOOL],
+  ];
+  // The rows shown in table 7-3 of the main page.
+  const TABLE_7_3 = [["+", INT, INT, INT], ["*", INT, INT, INT], ["<", INT, INT, BOOL], ["=", INT, INT, BOOL], ["かつ", BOOL, BOOL, BOOL]];
+  const opRule = (op, l, r) => OPS.find(([o, a, b]) => o === op && a === l && b === r) || null;
+  const opPremise = (op) => OPS.find(([o]) => o === op);
+
+  const posText = (p) => (p ? `${p.line}:${p.col}` : "宣言済み");
+
+  // ---------------------------------------------------------------- lexer and parser
+  // A program is a list of [line number, text]. Columns count characters from the line start.
+  function lexLine(text, line) {
+    const toks = [];
+    let i = 0;
+    while (i < text.length) {
+      const c = text[i];
+      if (c === " ") { i++; continue; }
+      const col = i + 1, rest = text.slice(i);
+      let m;
+      if ((m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(rest))) { toks.push({ k: "id", v: m[0], line, col }); i += m[0].length; continue; }
+      if ((m = /^[0-9]+(\.[0-9]+)?/.exec(rest))) { toks.push({ k: m[1] ? "real" : "int", v: m[0], line, col }); i += m[0].length; continue; }
+      if (OP_CHARS.includes(c)) { toks.push({ k: "op", v: c, line, col }); i++; continue; }
+      let j = i;
+      while (j < text.length && text[j] !== " " && !OP_CHARS.includes(text[j]) && !/[A-Za-z0-9_]/.test(text[j])) j++;
+      const w = text.slice(i, j);
+      if (!KW.has(w)) throw new Error(`${line}:${col}: この言語に無い語「${w}」`);
+      toks.push({ k: "kw", v: w, line, col });
+      i = j;
+    }
+    return toks;
+  }
+
+  let nid = 0;
+  const mk = (o) => ((o.id = ++nid), o);
+  const at = (t) => ({ line: t.line, col: t.col });
+
+  function cursor(toks, line) {
+    let k = 0;
+    const P = {
+      peek: (d = 0) => toks[k + d],
+      next: () => toks[k++],
+      done: () => k >= toks.length,
+      expect(v) { const t = toks[k++]; if (!t || t.v !== v) throw new Error(`${line}: 「${v}」が要る`); return t; },
+      expectKind(kd) { const t = toks[k++]; if (!t || t.k !== kd) throw new Error(`${line}: ${kd} が要る`); return t; },
+      expectType() { const t = toks[k++]; if (!t || !TYPES.includes(t.v)) throw new Error(`${line}: 型名が要る`); return t.v; },
+      end() { if (k < toks.length) throw new Error(`${line}:${toks[k].col}: 余分な「${toks[k].v}」`); },
+    };
+    return P;
+  }
+
+  const LEVELS = [["または"], ["かつ"], ["<", ">", "=", "≠"], ["+", "-"], ["*", "/"]];
+  function parseExpr(P) { return parseLevel(P, 0); }
+  function parseLevel(P, lv) {
+    if (lv === LEVELS.length) return parsePrim(P);
+    let left = parseLevel(P, lv + 1);
+    while (P.peek() && P.peek().k !== "id" && LEVELS[lv].includes(P.peek().v)) {
+      const op = P.next();
+      const right = parseLevel(P, lv + 1);
+      left = mk({ kind: "bin", op: op.v, left, right, pos: at(op) });
+      if (lv === 2) break;
+    }
+    return left;
+  }
+  function parsePrim(P) {
+    const t = P.next();
+    if (!t) throw new Error("式が途中で終わっている");
+    if (t.k === "int") return mk({ kind: "int", v: t.v, pos: at(t) });
+    if (t.k === "real") return mk({ kind: "real", v: t.v, pos: at(t) });
+    if (t.v === "真" || t.v === "偽") return mk({ kind: "bool", v: t.v, pos: at(t) });
+    if (t.k === "id") {
+      if (P.peek() && P.peek().v === "(") {
+        P.next();
+        const args = [];
+        if (P.peek().v !== ")") { args.push(parseExpr(P)); while (P.peek().v === ",") { P.next(); args.push(parseExpr(P)); } }
+        P.expect(")");
+        return mk({ kind: "call", name: t.v, args, pos: at(t) });
+      }
+      return mk({ kind: "var", name: t.v, pos: at(t) });
+    }
+    if (t.v === "(") { const e = parseExpr(P); P.expect(")"); return e; }
+    if (t.v === "もし") {
+      const cond = parseExpr(P); P.expect("ならば");
+      const then = parseExpr(P); P.expect("そうでなければ");
+      const els = parseExpr(P);
+      return mk({ kind: "cond", cond, then, els, pos: at(t) });
+    }
+    throw new Error(`${t.line}:${t.col}: 式にならない「${t.v}」`);
+  }
+
+  function parseProgram(src) {
+    const lines = src.map(([n, s]) => ({ n, indent: s.length - s.trimStart().length, toks: lexLine(s, n) })).filter((l) => l.toks.length);
+    let li = 0;
+    function parseBlock(minIndent) {
+      const out = [];
+      while (li < lines.length && lines[li].indent >= minIndent && lines[li].toks[0].v !== "ブロック終了") out.push(parseLine());
+      return out;
+    }
+    function parseLine() {
+      const L = lines[li], P = cursor(L.toks, L.n), first = P.peek();
+      if (first.v === "ブロック開始") {
+        li++;
+        const body = parseBlock(L.indent + 1);
+        let endLine = lines.length ? lines[lines.length - 1].n : L.n; // a block left open closes at the end of the text
+        if (li < lines.length && lines[li].toks[0].v === "ブロック終了") { endLine = lines[li].n; li++; }
+        return mk({ kind: "block", body, pos: at(first), endLine });
+      }
+      if (first.v === "もし") {
+        P.next();
+        const cond = parseExpr(P);
+        P.expect("ならば");
+        let body;
+        if (P.done()) { li++; body = parseBlock(L.indent + 1); }
+        else if (P.peek().v === "…") { P.next(); P.end(); li++; body = []; }
+        else { const s = parseSimple(P); P.end(); li++; body = [s]; }
+        return mk({ kind: "if", cond, body, pos: at(first) });
+      }
+      const s = parseSimple(P);
+      P.end();
+      li++;
+      return s;
+    }
+    function parseSimple(P) {
+      const t = P.peek();
+      if (t.v === "変数") {
+        P.next();
+        const name = P.expectKind("id"); P.expect(":");
+        const declType = P.expectType(); P.expect("←");
+        return mk({ kind: "decl", name: name.v, declType, init: parseExpr(P), pos: at(t) });
+      }
+      if (t.v === "関数") {
+        P.next();
+        const name = P.expectKind("id"); P.expect("(");
+        const params = [];
+        if (P.peek().v !== ")") { params.push(P.expectKind("id").v); while (P.peek().v === ",") { P.next(); params.push(P.expectKind("id").v); } }
+        P.expect(")");
+        let retType = null;
+        if (P.peek().v === "→") { P.next(); retType = P.expectType(); }
+        P.expect("=");
+        return mk({ kind: "fun", name: name.v, params, retType, body: parseExpr(P), pos: at(t) });
+      }
+      if (t.k === "id" && P.peek(1) && P.peek(1).v === "←") {
+        P.next(); P.next();
+        return mk({ kind: "assign", name: t.v, rhs: parseExpr(P), pos: at(t) });
+      }
+      const exprs = [parseExpr(P)];
+      while (P.peek() && P.peek().v === "と") { P.next(); exprs.push(parseExpr(P)); }
+      P.expect("を表示する");
+      return mk({ kind: "print", exprs, pos: at(t) });
+    }
+    const stmts = parseBlock(0);
+    if (li < lines.length) throw new Error(`${lines[li].n}: 対応しない「${lines[li].toks[0].v}」`);
+    return { src, stmts };
+  }
+
+  function parseExprLine(text) {
+    const P = cursor(lexLine(text, 1), 1);
+    const e = parseExpr(P);
+    P.end();
+    return e;
+  }
+
+  // Source text of an expression, with parentheses where the tree needs them.
+  const levelOf = (op) => LEVELS.findIndex((l) => l.includes(op));
+  function exprText(e) {
+    switch (e.kind) {
+      case "int": case "real": case "bool": return e.v;
+      case "var": return e.name;
+      case "call": return `${e.name}(${e.args.map(exprText).join(", ")})`;
+      case "cond": return `もし ${exprText(e.cond)} ならば ${exprText(e.then)} そうでなければ ${exprText(e.els)}`;
+      case "bin": {
+        const side = (c, right) => {
+          const s = exprText(c);
+          if (c.kind !== "bin") return s;
+          const lc = levelOf(c.op), lp = levelOf(e.op);
+          return lc < lp || (right && lc === lp) ? `(${s})` : s;
+        };
+        return `${side(e.left, false)} ${e.op} ${side(e.right, true)}`;
+      }
+    }
+    return "";
+  }
+  // Label of a node as drawn in a tree.
+  function nodeLabel(n) {
+    switch (n.kind) {
+      case "bin": return n.op;
+      case "var": return n.name;
+      case "int": case "real": case "bool": return n.v;
+      case "assign": return `${n.name} ←`;
+      case "decl": return `変数 ${n.name} : ${n.declType} ←`;
+      case "if": case "cond": return "もし";
+      case "call": return `${n.name}(…)`;
+    }
+    return n.kind;
+  }
+  function kids(n) {
+    switch (n.kind) {
+      case "bin": return [n.left, n.right];
+      case "assign": return [n.rhs];
+      case "decl": return [n.init];
+      case "if": return [n.cond, ...n.body];
+      case "cond": return [n.cond, n.then, n.els];
+      case "call": return n.args;
+      case "print": return n.exprs;
+      case "block": return n.body;
+    }
+    return [];
+  }
+  const STMT_NAME = { decl: "宣言", assign: "代入", if: "条件分岐", block: "ブロック", print: "表示" };
+
+  // ---------------------------------------------------------------- checker (section 7 of the main page)
+  // Every step appends an event; each event carries a snapshot of the tables, the types written so far
+  // and the error list, so a page can show the state after any step.
+  function check(src, opts = {}) {
+    const prog = src.stmts ? src : parseProgram(src);
+    const suppress = opts.suppress !== false;
+    const S = [], errors = [], events = [], types = {}, calls = [];
+    const snap = () => S.map((t) => ({ opened: t.opened, rows: [...t.rows.values()].map((r) => ({ ...r })) }));
+    function emit(e) {
+      e.tables = snap(); e.types = { ...types }; e.errors = errors.slice(); e.calls = calls.slice();
+      events.push(e);
+      return e;
+    }
+    function record(pos, kind, msg, node) {
+      const e = { pos, kind, msg, node, text: `${posText(pos)}: ${kind}: ${msg}` };
+      errors.push(e);
+      return e;
+    }
+    function lookup(name) {
+      for (let i = S.length - 1; i >= 0; i--) { const r = S[i].rows.get(name); if (r) return { level: i, entry: { ...r } }; }
+      return null;
+    }
+    function register(name, type, pos, extra) {
+      calls.push(`登録(${name}, ${type}, ${posText(pos)})`);
+      const top = S[S.length - 1], prev = top.rows.get(name);
+      const outer = prev ? null : lookup(name);
+      let err = null;
+      if (prev) err = record(pos, "重複宣言", `${name} は既に ${posText(prev.pos)} で宣言されている`, extra.decl);
+      else top.rows.set(name, { name, type, pos });
+      emit({ t: "register", name, type, pos, dup: prev ? { ...prev } : null, shadowed: outer, err, level: S.length - 1, ...extra });
+      calls.pop();
+    }
+    function expr(e) {
+      calls.push(`式を検査(${exprText(e)})`);
+      let type, ev;
+      switch (e.kind) {
+        case "int": type = INT; ev = { t: "const" }; break;
+        case "real": type = REAL; ev = { t: "const" }; break;
+        case "bool": type = BOOL; ev = { t: "const" }; break;
+        case "var": {
+          calls.push(`探索(${e.name})`);
+          const f = lookup(e.name);
+          let err = null;
+          if (f) type = f.entry.type;
+          else { type = ERR; err = record(e.pos, "未宣言", `${e.name} は宣言されていない`, e); }
+          types[e.id] = type;
+          emit({ t: "lookup", name: e.name, found: f, err, pos: e.pos, node: e, type });
+          calls.pop(); calls.pop();
+          return type;
+        }
+        case "bin": {
+          const l = expr(e.left), r = expr(e.right);
+          let err = null, row = null, held = false;
+          if (suppress && (l === ERR || r === ERR)) { type = ERR; held = true; }
+          else {
+            row = opRule(e.op, l, r);
+            if (row) type = row[3];
+            else { type = ERR; err = record(e.pos, "型の不整合", `${e.op} は ${l} と ${r} に適用できない`, e); }
+          }
+          ev = { t: "bin", op: e.op, lt: l, rt: r, row, err, held };
+          break;
+        }
+        default: throw new Error(`この検査器は ${e.kind} を扱わない`);
+      }
+      types[e.id] = type;
+      emit({ ...ev, node: e, type, pos: e.pos });
+      calls.pop();
+      return type;
+    }
+    function stmt(s) {
+      calls.push(`文を検査(${STMT_NAME[s.kind]}${s.name ? " " + s.name : ""})`);
+      switch (s.kind) {
+        case "decl": {
+          const t = expr(s.init);
+          let err = null, held = false;
+          if (t === ERR && suppress) held = true;
+          else if (t !== s.declType) err = record(s.pos, "型の不整合", `${s.declType} の変数 ${s.name} に ${t} の値は入れられない`, s);
+          emit({ t: "decl", node: s, initType: t, err, held, pos: s.pos });
+          register(s.name, s.declType, s.pos, { decl: s, initType: t, declErr: err, declHeld: held });
+          break;
+        }
+        case "assign": {
+          const t = expr(s.rhs);
+          calls.push(`探索(${s.name})`);
+          const f = lookup(s.name);
+          emit({ t: "lookup", name: s.name, found: f, err: null, pos: s.pos, node: null, target: true, type: f ? f.entry.type : null });
+          calls.pop();
+          let err = null, held = false;
+          if (!f) err = record(s.pos, "未宣言", `${s.name} は宣言されていない`, s);
+          else if (t === ERR && suppress) held = true;
+          else if (t !== f.entry.type) err = record(s.pos, "型の不整合", `${f.entry.type} の変数 ${s.name} に ${t} の値は入れられない`, s);
+          emit({ t: "assign", node: s, rhsType: t, target: f, err, held, pos: s.pos });
+          break;
+        }
+        case "if": {
+          const c = expr(s.cond);
+          let err = null, held = false;
+          if (c === ERR && suppress) held = true;
+          else if (c !== BOOL) err = record(s.cond.pos, "条件の型の誤り", `条件には真偽値が必要だが ${c} が与えられた`, s);
+          emit({ t: "cond", node: s, condType: c, err, held, pos: s.pos });
+          s.body.forEach(stmt);
+          break;
+        }
+        case "block": {
+          calls.push("スコープ開始()");
+          S.push({ opened: s.pos.line, rows: new Map() });
+          emit({ t: "open", why: "block", line: s.pos.line, pos: s.pos });
+          calls.pop();
+          s.body.forEach(stmt);
+          calls.push("スコープ終了()");
+          const removed = snap()[S.length - 1];
+          S.pop();
+          emit({ t: "close", line: s.endLine, removed });
+          calls.pop();
+          break;
+        }
+        case "print": s.exprs.forEach(expr); break;
+        default: throw new Error(`この検査器は ${s.kind} を扱わない`);
+      }
+      calls.pop();
+    }
+    const global = { opened: 0, rows: new Map() };
+    for (const [name, type] of opts.predeclared || []) global.rows.set(name, { name, type, pos: null });
+    calls.push("スコープ開始()");
+    S.push(global);
+    emit({ t: "open", why: "global", line: null });
+    calls.pop();
+    prog.stmts.forEach(stmt);
+    const sorted = errors.slice().sort((a, b) => a.pos.line - b.pos.line || a.pos.col - b.pos.col);
+    return { prog, events, errors: sorted, recorded: errors, types };
+  }
+
+  function checkExpr(text, predeclared) {
+    const e = parseExprLine(text);
+    return check({ stmts: [mk({ kind: "print", exprs: [e], pos: e.pos })] }, { predeclared });
+  }
+
+  // ---------------------------------------------------------------- type inference (section 5)
+  const GREEK = "αβγδεζ";
+  const tv = (v) => ({ v });
+  function show(t) {
+    if (typeof t === "string") return t;
+    if (t.v) return t.v;
+    return `(${t.fn.map(show).join(", ")}) → ${show(t.ret)}`;
+  }
+  const same = (a, b) => show(a) === show(b);
+  function apply(t, S) {
+    if (typeof t === "string") return t;
+    if (t.v) return S[t.v] ? apply(S[t.v], S) : t;
+    return { fn: t.fn.map((x) => apply(x, S)), ret: apply(t.ret, S) };
+  }
+  // The variables a type variable passes through under S: α → β → 整数.
+  function chain(v, S) {
+    const out = [v];
+    let t = tv(v);
+    while (t.v && S[t.v]) { t = S[t.v]; out.push(show(t)); }
+    return out;
+  }
+
+  // Constraints are generated in post-order. Each records where it came from.
+  function infer(src) {
+    const prog = parseProgram(src);
+    const cons = [], vars = {}, fns = {}, globals = {};
+    let g = 0, tn = 0;
+    const push = (lhs, rhs, node, why, child, line) => cons.push({ lhs, rhs, node, why, child, line, i: cons.length + 1 });
+    function gen(e, scope, line) {
+      let ty;
+      switch (e.kind) {
+        case "int": ty = INT; break;
+        case "bool": ty = BOOL; break;
+        case "var": ty = scope[e.name] || globals[e.name] || (globals[e.name] = tv(GREEK[g++])); break;
+        case "bin": {
+          const l = gen(e.left, scope, line), r = gen(e.right, scope, line);
+          const [, a, b, res] = opPremise(e.op);
+          ty = tv("t" + ++tn); vars[e.id] = ty;
+          push(l, a, e, "left", e.left, line);
+          push(r, b, e, "right", e.right, line);
+          push(ty, res, e, "result", null, line);
+          break;
+        }
+        case "cond": {
+          const c = gen(e.cond, scope, line), a = gen(e.then, scope, line), b = gen(e.els, scope, line);
+          ty = tv("t" + ++tn); vars[e.id] = ty;
+          push(c, BOOL, e, "cond", e.cond, line);
+          push(a, b, e, "branches", null, line);
+          push(ty, a, e, "whole", null, line);
+          break;
+        }
+        case "call": {
+          const args = e.args.map((x) => gen(x, scope, line));
+          ty = tv("t" + ++tn); vars[e.id] = ty;
+          push(fns[e.name], { fn: args, ret: ty }, e, "call", null, line);
+          break;
+        }
+        default: throw new Error(`推論は ${e.kind} を扱わない`);
+      }
+      vars[e.id] = ty;
+      return ty;
+    }
+    for (const s of prog.stmts) {
+      const line = s.pos.line;
+      if (s.kind === "fun") {
+        const scope = {};
+        const ps = s.params.map((p) => (scope[p] = tv(GREEK[g++])));
+        s.paramTypes = ps;
+        const body = gen(s.body, scope, line);
+        let ret = body;
+        if (s.retType) { push(s.retType, body, s, "ret", null, line); ret = s.retType; }
+        fns[s.name] = { fn: ps, ret };
+      } else if (s.kind === "if") {
+        const c = gen(s.cond, globals, line);
+        push(c, BOOL, s, "cond", s.cond, line);
+      } else throw new Error(`推論は ${s.kind} を扱わない`);
+    }
+    return { prog, cons, vars, fns, solved: solve(cons) };
+  }
+
+  function unify(a, b, S, steps) {
+    const x = apply(a, S), y = apply(b, S);
+    if (same(x, y)) { steps.push({ eq: [x, y], act: "same" }); return true; }
+    if (x.v) { S[x.v] = y; steps.push({ eq: [x, y], act: "bind", bind: [x.v, y] }); return true; }
+    if (y.v) { S[y.v] = x; steps.push({ eq: [x, y], act: "bind", bind: [y.v, x] }); return true; }
+    if (x.fn && y.fn && x.fn.length === y.fn.length) {
+      steps.push({ eq: [x, y], act: "split" });
+      let ok = true;
+      x.fn.forEach((p, i) => { ok = unify(p, y.fn[i], S, steps) && ok; });
+      return unify(x.ret, y.ret, S, steps) && ok;
+    }
+    steps.push({ eq: [x, y], act: "fail" });
+    return false;
+  }
+  const substText = (S) => Object.entries(S).map(([k, v]) => `${k} → ${show(v)}`).join(", ");
+  function solve(cons) {
+    const S = {}, rows = [];
+    for (const c of cons) {
+      const x = apply(c.lhs, S), y = apply(c.rhs, S);
+      const steps = [];
+      const ok = unify(c.lhs, c.rhs, S, steps);
+      rows.push({ c, eq: `${show(c.lhs)} = ${show(c.rhs)}`, applied: `${show(x)} = ${show(y)}`, steps, fail: !ok, subst: substText(S) });
+    }
+    return { S, rows };
+  }
+  const eqText = (c) => `${show(c.lhs)} = ${show(c.rhs)}`;
+  // Where a failed equation is reported: the condition itself for a condition, otherwise the node.
+  const reportPos = (c) => (c.why === "cond" ? c.child.pos : c.node.pos);
+
+  // ---------------------------------------------------------------- programs of the main page
+  const lines = (...ss) => ss.map((s, i) => [i + 1, s]);
+  const PROGRAMS = {
+    intro: lines("変数 n : 整数 ← 真", "変数 n : 整数 ← 3", "もし n ならば", "  total ← n + 1"),
+    scope: lines("変数 x : 整数 ← 1", "変数 y : 整数 ← 2", "ブロック開始", "  変数 x : 実数 ← 0.5", "  x と y を表示する", "ブロック終了", "x を表示する"),
+    typing: lines("もし n < 10 ならば n ← n + 真"),
+    chain: lines("変数 r : 整数 ← p * 2 + q"),
+    g: lines("関数 g(x) = もし x ならば x + 1 そうでなければ 0"),
+    isPosPlain: [[1, "関数 isPos(n) = n + 0"], [40, "もし isPos(k) ならば …"]],
+    isPosTyped: [[1, "関数 isPos(n) → 真偽値 = n + 0"], [40, "もし isPos(k) ならば …"]],
+    trace: lines("変数 x : 整数 ← 1", "ブロック開始", "  変数 y : 真偽値 ← x < 2", "  x ← y", "ブロック終了"),
+  };
+
+  // Section 1: the pattern each statement matches.
+  const PATTERN = { decl: "変数 識別子 : 型 ← 式", assign: "識別子 ← 式", if: "もし 式 ならば 文", print: "式 を表示する" };
+  function patterns(src) {
+    const out = {};
+    (function walk(ss) { for (const s of ss) { out[s.pos.line] = PATTERN[s.kind]; if (s.body) walk(s.body); } })(parseProgram(src).stmts);
+    return out;
+  }
+
+  // Helpers for CHECKS.
+  const lookupsOf = (r) => r.events.filter((e) => e.t === "lookup" && e.node);
+  const kindsOf = (r) => r.errors.map((e) => e.kind);
+  const errLabel = (e) => (e.node.kind === "var" ? e.node.name : e.node.kind === "bin" ? e.node.op : e.node.kind === "decl" ? "宣言文" : e.node.kind === "assign" ? "代入" : "条件");
+  // "p, q, *, +, 宣言文": undeclared names first, then the rest in the order they were recorded.
+  const chainLabels = (r) => [...r.recorded.filter((e) => e.kind === "未宣言"), ...r.recorded.filter((e) => e.kind !== "未宣言")].map(errLabel).join(", ");
+  const typedOrder = (r) => r.events.filter((e) => e.node && ["const", "lookup", "bin"].includes(e.t)).map((e) => `${nodeLabel(e.node)} ${e.type}`);
+  const allTyped = (r) => {
+    let ok = true;
+    r.prog.stmts.forEach(function walk(n) { if (["int", "real", "bool", "var", "bin"].includes(n.kind) && !r.types[n.id]) ok = false; kids(n).forEach(walk); });
+    return ok;
+  };
+  const failedRows = (inf) => inf.solved.rows.filter((r) => r.fail);
+  const ints = ["a", "b", "c", "d"].map((n) => [n, INT]);
+
+  const CHECKS = [
+    { source: "§1 本文", quote: "いずれも「識別子 ← 式」「もし 式 ならば 文」という並び方としては正しいため、構文解析は受理する。",
+      actual: () => { const p = patterns(PROGRAMS.intro); return [p[3], p[4]]; }, expected: ["もし 式 ならば 文", "識別子 ← 式"] },
+    { source: "§4 誤り一覧（§1 のプログラム）",
+      quote: "1:1: 型の不整合: 整数 の変数 n に 真偽値 の値は入れられない 2:1: 重複宣言: n は既に 1:1 で宣言されている 3:4: 条件の型の誤り: 条件には真偽値が必要だが 整数 が与えられた 4:3: 未宣言: total は宣言されていない",
+      actual: () => check(PROGRAMS.intro).errors.map((e) => e.text),
+      expected: ["1:1: 型の不整合: 整数 の変数 n に 真偽値 の値は入れられない", "2:1: 重複宣言: n は既に 1:1 で宣言されている",
+                 "3:4: 条件の型の誤り: 条件には真偽値が必要だが 整数 が与えられた", "4:3: 未宣言: total は宣言されていない"] },
+    { source: "図 2-1", quote: "5行目の x は内側の表で見つかるため実数型であり、y は内側に無いため外側で見つかり整数型である。",
+      actual: () => lookupsOf(check(PROGRAMS.scope)).filter((e) => e.pos.line === 5).map((e) => `${e.name} ${e.found.level === 0 ? "外側" : "内側"} ${e.type}`),
+      expected: ["x 内側 実数", "y 外側 整数"] },
+    { source: "図 2-2", quote: "x → 4行目 y → 2行目 x → 1行目",
+      actual: () => lookupsOf(check(PROGRAMS.scope)).map((e) => `${e.name} → ${e.found.entry.pos.line}行目`),
+      expected: ["x → 4行目", "y → 2行目", "x → 1行目"] },
+    { source: "図 2-2", quote: "同じ名前 x でも、5行目では内側の表で、7行目では大域の表で見つかる。",
+      actual: () => lookupsOf(check(PROGRAMS.scope)).filter((e) => e.name === "x").map((e) => `${e.pos.line} ${e.found.level === 0 ? "大域" : "内側"}`),
+      expected: ["5 内側", "7 大域"] },
+    { source: "確認問題 2-1", quote: "6行目は5行目、8行目は1行目の宣言に結び付く",
+      actual: () => lookupsOf(check(lines("変数 a : 整数 ← 1", "ブロック開始", "  変数 b : 整数 ← a + 1", "  ブロック開始", "    変数 a : 実数 ← 2.5",
+                                          "    a を表示する", "  ブロック終了", "  a を表示する", "ブロック終了")))
+        .filter((e) => e.pos.line === 6 || e.pos.line === 8).map((e) => e.found.entry.pos.line),
+      expected: [5, 1] },
+    { source: "図 2-3", quote: "x が見つかる → 重複宣言の誤り x は無い → 登録する（誤りでない）",
+      actual: () => [kindsOf(check(lines("変数 y : 整数 ← 1", "ブロック開始", "  変数 x : 整数 ← 2", "  変数 x : 実数 ← 0.5"))),
+                     kindsOf(check(lines("変数 y : 整数 ← 1", "ブロック開始", "  変数 x : 整数 ← 2", "  ブロック開始", "    変数 x : 実数 ← 0.5")))],
+      expected: [["重複宣言"], []] },
+    { source: "図 3-1", quote: "(5) の * も同様に整数、(6) の d は整数、(7) の < は子が整数と整数であるから真偽値となる。",
+      actual: () => typedOrder(checkExpr("a * (b + c) < d", ints)),
+      expected: ["a 整数", "b 整数", "c 整数", "+ 整数", "* 整数", "d 整数", "< 真偽値"] },
+    { source: "図 3-2", quote: "(n) は検査の順序。もし の節点は、条件 (3) の型だけを判定し、続けて本体の文を検査する",
+      actual: () => check(PROGRAMS.typing, { predeclared: [["n", INT]] }).events
+        .filter((e) => (e.node && ["const", "lookup", "bin", "assign"].includes(e.t)) || e.t === "cond").map((e) => nodeLabel(e.node)),
+      expected: ["n", "10", "<", "もし", "n", "真", "+", "n ←"] },
+    { source: "図 3-2", quote: "条件 n < 10 は真偽値となり、条件分岐の規則を満たす。",
+      actual: () => { const e = check(PROGRAMS.typing, { predeclared: [["n", INT]] }).events.find((x) => x.t === "cond"); return [e.condType, e.err === null]; },
+      expected: [BOOL, true] },
+    { source: "図 3-2", quote: "本体では、+ の右の子が真偽値であり、「両方が整数」という前提が破れる（強調）。",
+      actual: () => check(PROGRAMS.typing, { predeclared: [["n", INT]] }).errors.map((e) => [e.node.op, e.node.right.kind === "bool" ? BOOL : "?"]),
+      expected: [["+", BOOL]] },
+    { source: "確認問題 3-1", quote: "* の節点で「両方が整数」という前提が満たされないことが分かる。",
+      actual: () => errLabel(checkExpr("(x + y) < 2 * f", [["x", INT], ["y", INT], ["f", BOOL]]).recorded[0]),
+      expected: "*" },
+    { source: "確認問題 4-1", quote: "p と q はそれぞれ独立に未宣言であり、どちらも記号表の探索で見つからないため、一件ずつ報告される。",
+      actual: () => check(PROGRAMS.chain).errors.map((e) => `${e.kind} ${errLabel(e)}`), expected: ["未宣言 p", "未宣言 q"] },
+    { source: "確認問題 4-1", quote: "(D) は連鎖を抑えない場合の件数（p, q, *, +, 宣言文）である。",
+      actual: () => chainLabels(check(PROGRAMS.chain, { suppress: false })), expected: "p, q, *, +, 宣言文" },
+    { source: "図 4-1", quote: "報告は p の 1 件だけになる。誤り型を受け取った節点は報告を重ねない",
+      actual: () => check(lines("x ← p * 2 + 1"), { predeclared: [["x", INT]] }).errors.map(errLabel), expected: ["p"] },
+    { source: "図 4-1", quote: "誤り型が無ければ、*・+・代入の三箇所でも誤りが報告され",
+      actual: () => check(lines("x ← p * 2 + 1"), { predeclared: [["x", INT]], suppress: false }).recorded.slice(1).map(errLabel), expected: ["*", "+", "代入"] },
+    { source: "図 4-2", quote: "+ は子に誤り型があるため報告せず、報告は2件となる。",
+      actual: () => check(lines("x ← p + q"), { predeclared: [["x", INT]] }).errors.map(errLabel), expected: ["p", "q"] },
+    { source: "図 5-1", quote: "(1) α = 整数 (2) 整数 = 整数 (3) t1 = 整数 (4) t1 = 整数 (5) β = 整数 (6) t2 = 真偽値",
+      actual: () => infer(lines("関数 f(a, b) = (a + 1) < b")).cons.map((c) => `(${c.i}) ${eqText(c)}`),
+      expected: ["(1) α = 整数", "(2) 整数 = 整数", "(3) t1 = 整数", "(4) t1 = 整数", "(5) β = 整数", "(6) t2 = 真偽値"] },
+    { source: "表 5-1", quote: "α → 整数, t1 → 整数, β → 整数, t2 → 真偽値",
+      actual: () => { const r = infer(lines("関数 f(a, b) = (a + 1) < b")).solved.rows; return [r[3].applied, r[5].subst]; },
+      expected: ["整数 = 整数", "α → 整数, t1 → 整数, β → 整数, t2 → 真偽値"] },
+    { source: "§5 本文（関数 f）", quote: "すなわち f の型は (整数, 整数) → 真偽値 である。",
+      actual: () => { const r = infer(lines("関数 f(a, b) = (a + 1) < b")); return show(apply(r.fns.f, r.solved.S)); }, expected: "(整数, 整数) → 真偽値" },
+    { source: "表 5-2", quote: "α → β → 整数 と置き換えて、整数 = 整数",
+      actual: () => {
+        const r = solve([{ lhs: tv("α"), rhs: tv("β") }, { lhs: tv("β"), rhs: INT }, { lhs: tv("α"), rhs: INT }]);
+        return [r.rows.map((x) => x.subst), chain("α", r.S).join(" → "), r.rows[2].applied];
+      },
+      expected: [["α → β", "α → β, β → 整数", "α → β, β → 整数"], "α → β → 整数", "整数 = 整数"] },
+    { source: "図 5-2", quote: "(1) α = 整数 (2) 整数 = 整数 (3) t1 = 整数 (4) α = 真偽値 (5) t1 = 整数 (6) t2 = t1",
+      actual: () => infer(PROGRAMS.g).cons.map((c) => `(${c.i}) ${eqText(c)}`),
+      expected: ["(1) α = 整数", "(2) 整数 = 整数", "(3) t1 = 整数", "(4) α = 真偽値", "(5) t1 = 整数", "(6) t2 = t1"] },
+    { source: "表 5-3", quote: "(1) で置換に「α → 整数」が加わった後、(4) に当てはめると 整数 = 真偽値 となる。",
+      actual: () => { const r = infer(PROGRAMS.g).solved.rows; return [r[0].subst, failedRows(infer(PROGRAMS.g)).map((x) => [x.c.i, x.applied])]; },
+      expected: ["α → 整数", [[4, "整数 = 真偽値"]]] },
+    { source: "表 5-3", quote: "誤りは、この等式を生成した条件式の節点の条件 x の位置で報告される。",
+      actual: () => { const f = failedRows(infer(PROGRAMS.g))[0].c; return [f.why, nodeLabel(f.child)]; }, expected: ["cond", "x"] },
+    { source: "表 5-3", quote: "失敗した等式は置換に加えずに残りの等式を処理するため、(5)(6) は通常どおり解かれ、報告は一件にとどまる。",
+      actual: () => { const r = infer(PROGRAMS.g).solved.rows; return [r.filter((x) => x.fail).length, r[4].applied, r[5].applied]; },
+      expected: [1, "整数 = 整数", "t2 = 整数"] },
+    { source: "表 5-3", quote: "α → 整数, t1 → 整数, t2 → 整数",
+      actual: () => infer(PROGRAMS.g).solved.rows[5].subst, expected: "α → 整数, t1 → 整数, t2 → 整数" },
+    { source: "確認問題 5-1", quote: "条件式の節点からは、二つの分岐 x と 0 が同じ型であること、すなわち α = 整数 が得られ、全体の型も整数となる。",
+      actual: () => { const r = infer(lines("関数 h(x, y) = もし x < y ならば x そうでなければ 0")); return [show(apply(tv("α"), r.solved.S)), show(apply(r.fns.h.ret, r.solved.S))]; },
+      expected: [INT, INT] },
+    { source: "確認問題 5-1（正解 A の選択肢）", quote: "(整数, 整数) → 整数",
+      actual: () => { const r = infer(lines("関数 h(x, y) = もし x < y ならば x そうでなければ 0")); return [show(apply(r.fns.h, r.solved.S)), failedRows(r).length]; },
+      expected: ["(整数, 整数) → 整数", 0] },
+    { source: "確認問題 5-2", quote: "3つ目の α = 真偽値 に置換を当てはめると 整数 = 真偽値 となり、両辺が異なる型であるため解が存在しない。",
+      actual: () => { const r = solve([{ lhs: tv("α"), rhs: tv("β") }, { lhs: tv("β"), rhs: INT }, { lhs: tv("α"), rhs: BOOL }]); return r.rows.map((x) => (x.fail ? x.applied : "解ける")); },
+      expected: ["解ける", "解ける", "整数 = 真偽値"] },
+    { source: "図 6-1", quote: "後から処理される40行目で衝突が報告される。",
+      actual: () => failedRows(infer(PROGRAMS.isPosPlain)).map((x) => reportPos(x.c).line), expected: [40] },
+    { source: "図 6-1", quote: "戻り値の型を書くと、定義の時点で本体と食い違うため、誤りを書いた1行目で報告される。",
+      actual: () => failedRows(infer(PROGRAMS.isPosTyped)).map((x) => reportPos(x.c).line), expected: [1] },
+    { source: "表 7-5", quote: "宣言された型と一致し、登録(x, 整数, 1:1)",
+      actual: () => check(PROGRAMS.trace).events.filter((e) => e.t === "register").map((e) => `${e.initType === e.type ? "一致" : "不一致"} ${e.calls[e.calls.length - 1]}`)[0],
+      expected: "一致 登録(x, 整数, 1:1)" },
+    { source: "表 7-5", quote: "表 7-3 で (<, 整数, 整数) を引いて真偽値。宣言された型と一致し、登録(y, 真偽値, 3:3)",
+      actual: () => { const ev = check(PROGRAMS.trace).events; const b = ev.find((e) => e.t === "bin"); const r = ev.filter((e) => e.t === "register")[1];
+                      return [b.row.slice(0, 3), b.type, TABLE_7_3.some((x) => x === b.row || x.join() === b.row.join()), r.calls[r.calls.length - 1]]; },
+      expected: [["<", INT, INT], BOOL, true, "登録(y, 真偽値, 3:3)"] },
+    { source: "表 7-5", quote: "4:3: 型の不整合: 整数 の変数 x に 真偽値 の値は入れられない",
+      actual: () => check(PROGRAMS.trace).errors.map((e) => e.text), expected: ["4:3: 型の不整合: 整数 の変数 x に 真偽値 の値は入れられない"] },
+    { source: "表 7-5", quote: "3行目の y は内側の表に、x は大域の表に見つかる点が、図 2-2 の探索と同じ動きである。",
+      actual: () => check(PROGRAMS.trace).events.filter((e) => e.t === "lookup").map((e) => `${e.pos.line} ${e.name} ${e.found.level === 0 ? "大域" : "内側"}`),
+      expected: ["3 x 大域", "4 y 内側", "4 x 大域"] },
+    { source: "表 7-4", quote: "表 7-3 に (+, 実数, 整数) が無いため、型の不整合となる",
+      actual: () => check(lines("変数 x : 実数 ← 0.5", "ブロック開始", "  変数 x : 整数 ← x + 1", "ブロック終了")).errors.map((e) => [e.kind, e.node.op, e.msg]),
+      expected: [["型の不整合", "+", "+ は 実数 と 整数 に適用できない"]] },
+    ...[
+      ["誤り 0 件。全ての式の節点に型が書き込まれている", lines("変数 x : 整数 ← 1", "x ← x + 2"), [], true],
+      ["未宣言 1 件", lines("y ← 1"), ["未宣言"]],
+      ["重複宣言 1 件（先の宣言位置を含む）", lines("変数 x : 整数 ← 1", "変数 x : 整数 ← 2"), ["重複宣言"], true],
+      ["誤り 0 件", lines("変数 x : 整数 ← 1", "ブロック開始", "  変数 x : 整数 ← 2", "ブロック終了"), []],
+      ["未宣言 1 件", lines("ブロック開始", "  変数 z : 整数 ← 1", "ブロック終了", "z を表示する"), ["未宣言"]],
+      ["型の不整合 1 件", lines("変数 x : 整数 ← 真"), ["型の不整合"]],
+      ["条件の型の誤り 1 件", lines("もし 1 ならば …"), ["条件の型の誤り"]],
+      ["未宣言 1 件のみ", lines("変数 x : 整数 ← p * 2 + 1"), ["未宣言"]],
+    ].map(([quote, prog, kinds, extra], i) => ({
+      source: `表 7-6（${i + 1} 行目）`, quote,
+      actual: () => {
+        const r = check(prog);
+        if (i === 0) return [kindsOf(r), allTyped(r)];
+        if (i === 2) return [kindsOf(r), r.errors[0].msg.includes("1:1")];
+        return kindsOf(r);
+      },
+      expected: extra ? [kinds, true] : kinds,
+    })),
+    { source: "確認問題 7-1", quote: "4行目の型の不整合と、6行目の未宣言の 2 件",
+      actual: () => check(lines("変数 n : 整数 ← 10", "ブロック開始", "  変数 n : 真偽値 ← 偽", "  変数 m : 整数 ← n + 1", "ブロック終了", "m ← n"))
+        .errors.map((e) => `${e.pos.line} ${e.kind}`),
+      expected: ["4 型の不整合", "6 未宣言"] },
+  ];
+
+  return { INT, BOOL, REAL, ERR, OPS, TABLE_7_3, opPremise, posText, parseProgram, exprText, nodeLabel, kids, check, infer, show, apply,
+           eqText, reportPos, PROGRAMS, PATTERN, patterns, chainLabels, CHECKS };
+})();
+</script>
+
+<script>
+(() => {
+  const L = Logic;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const code = (s) => `<code>${esc(s)}</code>`;
+  const SCALE = 1.25;
+
+  // ---------------------------------------------------------------- shared views
+  // Program listing. o.cur: current line; o.tok: {line, col, len}; o.ann: {line: [{html, cls}]}; o.gaps: {line: text after it}.
+  function progHTML(src, o = {}) {
+    let h = '<ol class="prog">';
+    for (const [n, s] of src) {
+      let c = esc(s);
+      if (o.tok && o.tok.line === n) {
+        const a = o.tok.col - 1, b = a + o.tok.len;
+        c = esc(s.slice(0, a)) + `<span class="tok">${esc(s.slice(a, b))}</span>` + esc(s.slice(b));
+      }
+      const anns = ((o.ann && o.ann[n]) || []).map((x) => `<div class="ann ${x.cls || ""}">${x.html}</div>`).join("");
+      h += `<li class="${o.cur === n ? "cur" : ""}"><span class="ln">${n}</span><code>${c}</code>${anns}</li>`;
+      if (o.gaps && o.gaps[n]) h += `<li class="gap"><span class="ln"></span>${esc(o.gaps[n])}</li>`;
+    }
+    return h + "</ol>";
+  }
+
+  const tableName = (level, t) => (level === 0 ? "大域の表" : `${t.opened}行目で積んだ表`);
+
+  // Symbol tables, top (innermost) first. o.hit / o.add: {level, name}; o.removed: a table just taken off.
+  function tablesHTML(tables, o = {}) {
+    const one = (t, level, gone) => {
+      const cap = gone ? `${tableName(level, t)}（取り除いた）` : tableName(level, t);
+      const rows = t.rows.length
+        ? t.rows.map((r) => {
+            const cls = o.hit && o.hit.level === level && o.hit.name === r.name && !gone ? "hit" : o.add && o.add.level === level && o.add.name === r.name && !gone ? "add" : "";
+            return `<tr class="${cls}"><td>${code(r.name)}</td><td>${esc(r.type)}</td><td>${esc(L.posText(r.pos))}</td></tr>`;
+          }).join("")
+        : `<tr><td colspan="3" class="empty">（空）</td></tr>`;
+      return `<table class="st${gone ? " gone" : ""}"><caption>${esc(cap)}</caption><tr><th>名前</th><th>型</th><th>宣言位置</th></tr>${rows}</table>`;
+    };
+    let h = '<div class="st-wrap">';
+    if (o.removed) h += one(o.removed, tables.length, true);
+    for (let i = tables.length - 1; i >= 0; i--) h += one(tables[i], i, false);
+    return h + "</div>";
+  }
+
+  function errsHTML(errors, prevCount) {
+    if (!errors.length) return '<li class="none">（なし）</li>';
+    return errors.map((e, i) => `<li class="${i >= prevCount ? "new" : ""}">${esc(e.text)}</li>`).join("");
+  }
+
+  // Tree of boxes. o.label(n), o.sub(n) -> {text, cls}, o.note(n) -> {text, cls} | null,
+  // o.state(n) -> "cur" | "done" | "", o.ord(n) -> number | null.
+  function textWidth(s, px) { let w = 0; for (const ch of String(s)) w += ch.charCodeAt(0) < 128 ? px * 0.6 : px; return w; }
+  function treeSVG(root, kids, o) {
+    const DX = o.dx || 130, DY = 92, PADL = 44, TOP = 14;
+    const all = [];
+    let slots = 0, maxD = 0;
+    (function walk(n, d) {
+      const ks = kids(n);
+      all.push({ n, d, ks });
+      maxD = Math.max(maxD, d);
+      ks.forEach((k) => walk(k, d + 1));
+    })(root, 0);
+    const pos = new Map();
+    (function place(n, d) {
+      const ks = kids(n);
+      if (!ks.length) { pos.set(n, { x: PADL + slots++ * DX + DX / 2, y: TOP + d * DY }); return; }
+      ks.forEach((k) => place(k, d + 1));
+      pos.set(n, { x: (pos.get(ks[0]).x + pos.get(ks[ks.length - 1]).x) / 2, y: TOP + d * DY });
+    })(root, 0);
+    let W = PADL + slots * DX + 12;
+    let edges = "", boxes = "";
+    for (const { n, ks } of all) {
+      const p = pos.get(n);
+      for (const k of ks) { const q = pos.get(k); edges += `<line class="edge" x1="${p.x}" y1="${p.y + 64}" x2="${q.x}" y2="${q.y}"/>`; }
+      const lab = o.label(n), sub = o.sub(n), note = o.note ? o.note(n) : null;
+      const w = Math.max(textWidth(lab, 16), textWidth(sub.text, 14), note ? textWidth(note.text, 14) : 0) + 22;
+      W = Math.max(W, p.x + w / 2 + 8);
+      const h = note ? 64 : 48;
+      const st = o.state(n);
+      boxes += `<rect class="box ${st}" x="${p.x - w / 2}" y="${p.y}" width="${w}" height="${h}" rx="6"/>`
+        + `<text class="lab" x="${p.x}" y="${p.y + 20}">${esc(lab)}</text>`
+        + `<text class="ty ${sub.cls || ""}" x="${p.x}" y="${p.y + 40}">${esc(sub.text)}</text>`
+        + (note ? `<text class="note ${note.cls || ""}" x="${p.x}" y="${p.y + 58}">${esc(note.text)}</text>` : "");
+      const ord = o.ord ? o.ord(n) : null;
+      if (ord) boxes += `<text class="ord" x="${p.x - w / 2 - 4}" y="${p.y + 20}">(${ord})</text>`;
+    }
+    const H = TOP + maxD * DY + 64 + 12 + (o.caption ? 22 : 0);
+    const cap = o.caption ? `<text class="cap" x="8" y="${H - 8}">${esc(o.caption)}</text>` : "";
+    W = Math.max(W, o.caption ? textWidth(o.caption, 14) + 16 : 0);
+    return `<svg class="tree" width="${Math.round(W * SCALE)}" height="${Math.round(H * SCALE)}" viewBox="0 0 ${Math.round(W)} ${H}" role="img" aria-label="${esc(o.aria)}">${edges}${boxes}${cap}</svg>`;
+  }
+
+  function stepper(prefix, count, render) {
+    let k = 0;
+    const next = $(prefix + "-next"), reset = $(prefix + "-reset"), cnt = $(prefix + "-count");
+    function go() {
+      render(k);
+      next.disabled = k >= count - 1;
+      cnt.textContent = `${k} / ${count - 1}`;
+    }
+    next.addEventListener("click", () => { k = Math.min(k + 1, count - 1); go(); if (next.disabled) reset.focus(); });
+    reset.addEventListener("click", () => { k = 0; go(); });
+    go();
+  }
+
+  function pressGroup(attr, value) {
+    document.querySelectorAll(`[${attr}]`).forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute(attr) === value)));
+  }
+
+  // ---------------------------------------------------------------- one sentence pattern per judgement
+  // o.early: before section 4 names the error type, it reads "型が定まらない".
+  const T = (t, o) => (t === L.ERR && o.early ? "型が定まらない" : t);
+  const ruleText = (op) => { const [, a, b, res] = L.opPremise(op); return `${op} の規則: 前提 左が${a}、右が${b} → 結論 ${res}。`; };
+  const declPos = (f) => (f.entry.pos ? `${f.entry.pos.line}行目の宣言` : "宣言済みの項目");
+  function recordText(err) { return `誤りを記録する: ${code(err.text)}`; }
+  function lookupText(e, o) {
+    const head = `探索(${e.name}): いちばん上の表から順に調べ、`;
+    if (e.found) return head + `${tableName(e.found.level, e.tables[e.found.level])}で見つかる（${declPos(e.found)}）。型は ${e.found.entry.type}。`;
+    return head + `どの表にも無い。` + (e.node ? `${recordText(e.err)}。型は ${T(L.ERR, o)}。` : "");
+  }
+  function registerText(e) {
+    const top = tableName(e.level, e.tables[e.level]);
+    let s = `登録(${e.name}, ${e.type}, ${L.posText(e.pos)}): いちばん上の表（${top}）だけを調べる。`;
+    if (e.dup) return s + `${e.name} がある（${e.dup.pos.line}行目の宣言）ので重複宣言。${recordText(e.err)}。`;
+    s += `${e.name} は無いので加える。`;
+    if (e.shadowed) s += `外側にある${tableName(e.shadowed.level, e.tables[e.shadowed.level])}の ${e.name}（${declPos(e.shadowed)}）は調べないので誤りにならない。以後、内側の ${e.name} が外側の ${e.name} を覆い隠す。`;
+    return s;
+  }
+  function eventText(e, o = {}) {
+    switch (e.t) {
+      case "open": return e.why === "global" ? "スコープ開始(): 大域の表を一枚積む。" : `スコープ開始(): ${e.line}行目のブロック開始で、空の表を一枚積む。`;
+      case "close": return `スコープ終了(): ${e.line}行目のブロック終了で、いちばん上の表を取り除く。そこに登録した名前は以後見つからない。`;
+      case "const": return `${L.nodeLabel(e.node)} は定数なので、型は ${e.type}。`;
+      case "lookup": return lookupText(e, o);
+      case "bin": {
+        let s = ruleText(e.op);
+        if (e.held) return s + `子に誤り型があるので、報告せずに誤り型を親へ渡す。` + (o.counterfactual ? "誤り型が無ければ、ここでも報告していた。" : "");
+        s += `左は${T(e.lt, o)}、右は${T(e.rt, o)}で、`;
+        if (e.row) return s + `前提を満たす。型は ${e.type}。` + (o.table ? `（演算規則の表の行 (${e.row.slice(0, 3).join(", ")}) → ${e.row[3]}）` : "");
+        return s + `前提が破れる。` + (o.early ? "型が定まらない。" : `${recordText(e.err)}。型は 誤り型。`);
+      }
+      case "cond": {
+        const s = "条件分岐の規則: 前提 条件が真偽値 → 正しい文。";
+        if (e.held) return s + "条件が誤り型なので、報告せずに検査を続ける。";
+        if (e.err) return s + `条件は ${e.condType} で、前提が破れる。${recordText(e.err)}。続けて本体の文を検査する。`;
+        return s + "条件は真偽値で、前提を満たす。続けて本体の文を検査する。";
+      }
+      case "assign": {
+        const s = `代入の規則: 前提 記号表で ${e.node.name} の型が T、右辺の型が T → 正しい文。`;
+        if (!e.target) return s + `${e.node.name} が記号表に無い。${recordText(e.err)}。`;
+        if (e.held) return s + (o.early ? `右辺の型が定まらないので、規則を満たせない。ただし原因は右辺の中にある（報告の扱いは §4）。` : `右辺が誤り型なので、報告せずに検査を続ける。`);
+        if (e.err) return s + `${e.node.name} は ${e.target.entry.type}、右辺は ${e.rhsType} で、前提が破れる。${recordText(e.err)}。`;
+        return s + `${e.node.name} も右辺も ${e.rhsType} で、前提を満たす。`;
+      }
+      case "decl": {
+        const s = `宣言の規則: 前提 初期化式の型が ${e.node.declType} → 正しい文（${e.node.name} を型 ${e.node.declType} で登録）。`;
+        if (e.held) return s + `初期化式が誤り型なので、報告せずに検査を続ける。` + (o.counterfactual ? "誤り型が無ければ、ここでも報告していた。" : "");
+        if (e.err) return s + `初期化式は ${e.initType} で、前提が破れる。${recordText(e.err)}。`;
+        return s + `初期化式は ${e.initType} で、前提を満たす。`;
+      }
+      case "register": return registerText(e);
+    }
+    return "";
+  }
+  const who = (e) => `<span class="who">${esc(e.calls.join(" → "))}</span>`;
+
+  // ---------------------------------------------------------------- §1
+  (() => {
+    const src = L.PROGRAMS.intro;
+    const pat = L.patterns(src);
+    const r = L.check(src);
+    const INFO = { "未宣言": "宣言の記録（記号表）", "重複宣言": "宣言の記録とスコープ", "型の不整合": "型規則（宣言の型と値の型の一致）", "条件の型の誤り": "型規則（条件は真偽値）" };
+    function render(mode) {
+      pressGroup("data-s1", mode);
+      const ann = {};
+      for (const [n] of src) {
+        if (mode === "syntax") ann[n] = [{ html: `並び: ${esc(pat[n])} → 受理`, cls: "ok" }];
+        else {
+          const errs = r.errors.filter((e) => e.pos.line === n);
+          ann[n] = errs.length
+            ? errs.flatMap((e) => [{ html: esc(e.text), cls: "err" }, { html: `使った情報: ${esc(INFO[e.kind])}` }])
+            : [{ html: "誤りなし", cls: "ok" }];
+        }
+      }
+      $("s1-prog").innerHTML = progHTML(src, { ann });
+      $("s1-msg").innerHTML = mode === "syntax"
+        ? `構文解析は ${src.length} 行とも受理する。見ているのは語の並び方だけで、n の型や total の宣言の有無は判定に入らない。`
+        : `意味解析は ${r.errors.length} 件の誤りを見つける。各行の下の「使った情報」が、その誤りの判定に要ったものである。並び方は同じでも、記号表と型規則を引くと成り立たない。`;
+    }
+    document.querySelectorAll("[data-s1]").forEach((b) => b.addEventListener("click", () => render(b.dataset.s1)));
+    render("syntax");
+  })();
+
+  // ---------------------------------------------------------------- §2
+  (() => {
+    const src = L.PROGRAMS.scope;
+    const ev = L.check(src).events.filter((e) => ["open", "register", "close"].includes(e.t) || (e.t === "lookup" && e.node));
+    stepper("s2", ev.length, (k) => {
+      const e = ev[k];
+      const line = e.pos ? e.pos.line : e.line;
+      const o = {};
+      if (e.t === "lookup" && e.found) o.hit = { level: e.found.level, name: e.name };
+      if (e.t === "register" && !e.dup) o.add = { level: e.level, name: e.name };
+      if (e.t === "close") o.removed = e.removed;
+      $("s2-prog").innerHTML = progHTML(src, { cur: line, tok: e.t === "lookup" ? { line, col: e.pos.col, len: e.name.length } : null });
+      $("s2-st").innerHTML = tablesHTML(e.tables, o);
+      const intro = k === 0 ? "検査を始めるときに大域の表を一枚積む。「次へ」で 1 行目から読む。" : "";
+      $("s2-msg").innerHTML = intro + (k === 0 ? "" : eventText(e));
+    });
+  })();
+
+  // ---------------------------------------------------------------- §3 and §4: one tree view
+  function treeDemo(prefix, src, opts, view) {
+    const r = L.check(src, opts);
+    const root = r.prog.stmts[0];
+    const ev = r.events.filter((e) => view.keep(e));
+    const ordOf = new Map();
+    let c = 0;
+    ev.forEach((e) => { if (e.t !== "cond" && e.t !== "decl") ordOf.set(e.node.id, ++c); });
+    stepper(prefix, ev.length + 1, (k) => {
+      const done = ev.slice(0, k), cur = done[k - 1];
+      const byNode = new Map(done.map((e) => [e.node.id, e]));
+      const sub = (n) => {
+        const e = byNode.get(n.id);
+        if (!e) return { text: n.kind === "if" || n.kind === "assign" || n.kind === "decl" ? "（文）" : "?", cls: "wait" };
+        if (e.t === "cond") return e.err ? { text: "条件の型の誤り", cls: "err" } : { text: "条件は通過" };
+        if (e.t === "assign" || e.t === "decl") return e.err ? { text: "前提が破れる", cls: "err" } : e.held ? { text: view.early ? "規則を満たせない" : "正しい文とならない", cls: "err" } : { text: "正しい文" };
+        return { text: T(e.type, view), cls: e.type === L.ERR ? "err" : "" };
+      };
+      const note = (n) => {
+        const e = byNode.get(n.id);
+        if (!e || view.early) return e && e.t === "bin" && e.err ? { text: "前提が破れる" } : null;
+        if (e.err) return { text: "報告する" };
+        if (e.held) return { text: "報告しない", cls: "quiet" };
+        return null;
+      };
+      $(prefix + "-tree").innerHTML = treeSVG(root, L.kids, {
+        dx: view.dx, aria: view.aria, caption: "(n) は検査の順序。子を全て検査してから親を検査する（後順走査）",
+        label: L.nodeLabel, sub, note,
+        state: (n) => (cur && cur.node.id === n.id ? "cur" : byNode.has(n.id) ? "done" : ""),
+        ord: (n) => (byNode.has(n.id) ? ordOf.get(n.id) : null),
+      });
+      if (view.errs) {
+        const errs = cur ? cur.errors : [];
+        const before = k > 1 ? done[k - 2].errors.length : 0;
+        $(view.errs).innerHTML = errsHTML(errs, before);
+      }
+      let msg = k === 0 ? view.intro : `${who(cur)}${eventText(cur, view)}`;
+      if (k === ev.length && view.final) msg += view.final(r);
+      $(prefix + "-msg").innerHTML = msg;
+    });
+  }
+
+  treeDemo("s3", L.PROGRAMS.typing, { predeclared: [["n", L.INT]] }, {
+    keep: (e) => e.node && ["const", "lookup", "bin", "cond", "assign"].includes(e.t),
+    early: true, dx: 132,
+    aria: "文 もし n < 10 ならば n ← n + 真 の抽象構文木。根は もし、子は条件 n < 10 と代入 n ←。代入の子は n + 真",
+    intro: "記号表には n : 整数 がある。葉から順に型を決め、根へ向かう。「次へ」で 1 つ目の節点を検査する。",
+  });
+
+  const chainAll = L.check(L.PROGRAMS.chain, { suppress: false });
+  treeDemo("s4", L.PROGRAMS.chain, {}, {
+    keep: (e) => e.node && ["const", "lookup", "bin", "decl"].includes(e.t),
+    counterfactual: true, dx: 140, errs: "s4-errs",
+    aria: "宣言文 変数 r : 整数 ← p * 2 + q の抽象構文木。根は宣言、その子が +、+ の子が * と q、* の子が p と 2",
+    intro: "記号表は空で、p も q も宣言されていない。「次へ」で 1 つ目の節点を検査する。",
+    final: (r) => ` 検査を終えた。報告は ${r.errors.length} 件。誤り型が無ければ ${chainAll.errors.length} 件（${esc(L.chainLabels(chainAll))}）になる。`,
+  });
+
+  // ---------------------------------------------------------------- §5
+  const WHY = {
+    left: (c) => `${c.node.op} の左の子`, right: (c) => `${c.node.op} の右の子`, result: (c) => `${c.node.op} の結果`,
+    cond: () => "条件", branches: () => "分岐の型の一致", whole: () => "全体 = 分岐の型",
+    call: (c) => `呼び出し ${c.node.name}(…)`, ret: () => "戻り値の型 = 本体の型",
+  };
+  function genText(c) {
+    const eq = `(${c.i}) ${L.eqText(c)}`;
+    const ch = c.child ? L.exprText(c.child) : "";
+    switch (c.why) {
+      case "left": case "right": {
+        const [, a, b] = L.opPremise(c.node.op), side = c.why === "left" ? "左" : "右";
+        return `${c.node.op} の規則の前提「${side}が${c.why === "left" ? a : b}」を、${side}の子 ${code(ch)} の型 ${L.show(c.lhs)} についての等式にする: ${code(eq)}`;
+      }
+      case "result": return `${c.node.op} の規則の結論「${L.show(c.rhs)}」を、この節点の型 ${L.show(c.lhs)} についての等式にする: ${code(eq)}`;
+      case "cond": return `条件式の規則の前提「条件が真偽値」を、条件 ${code(ch)} の型 ${L.show(c.lhs)} についての等式にする: ${code(eq)}`;
+      case "branches": return `条件式の規則の前提「二つの分岐が同じ型」を等式にする: ${code(eq)}`;
+      case "whole": return `条件式の規則の結論「全体の型は分岐の型」を、この節点の型 ${L.show(c.lhs)} についての等式にする: ${code(eq)}`;
+    }
+    return code(eq);
+  }
+  function actText(row) {
+    const parts = row.steps.map((s) => {
+      if (s.act === "same") return "同じ型なので何もしない";
+      if (s.act === "bind") return `${typeof s.bind[1] === "string" ? "型変数に型を対応させる" : "型変数に型変数を対応させる"}（置換に「${s.bind[0]} → ${L.show(s.bind[1])}」を加える）`;
+      if (s.act === "split") return "対応する部分どうしの等式に分ける";
+      return "異なる型で解が無い。誤りを報告し、置換は変えない";
+    });
+    if (row.steps[0].act === "split") {
+      const subs = row.steps.slice(1).map((s, i) => `${L.show(s.eq[0])} = ${L.show(s.eq[1])}: ${parts[i + 1]}`);
+      return `${parts[0]}。${subs.join("。")}`;
+    }
+    return parts[0];
+  }
+  function unifyText(row) {
+    return `単一化 (${row.c.i}): 置換を当てはめると ${code(row.applied)}。${actText(row)}。`;
+  }
+
+  (() => {
+    const inf = L.infer(L.PROGRAMS.g);
+    const fun = inf.prog.stmts[0];
+    const n = inf.cons.length, rows = inf.solved.rows;
+    const ord = [];
+    const kidsInf = (x) => L.kids(x);
+    stepper("s5", 1 + 2 * n, (k) => {
+      const genCount = Math.min(k, n), uniCount = Math.max(0, k - n);
+      const curCons = k >= 1 && k <= n ? inf.cons[k - 1] : uniCount ? rows[uniCount - 1].c : null;
+      $("s5-tree").innerHTML = treeSVG(fun.body, kidsInf, {
+        dx: 110, aria: "関数 g の本体の抽象構文木。根は条件式 もし、子は条件の x、x + 1、0",
+        caption: "型の分からない箇所に型変数を置いた木",
+        label: L.nodeLabel,
+        sub: (x) => ({ text: x.kind === "var" ? L.show(fun.paramTypes[fun.params.indexOf(x.name)]) : L.show(inf.vars[x.id]) }),
+        state: (x) => (curCons && curCons.node.id === x.id ? "cur" : "done"),
+      });
+      let h = "<tr><th>等式</th><th>出どころ</th><th>置換を当てはめた形</th><th>処理</th></tr>";
+      inf.cons.slice(0, genCount).forEach((c, i) => {
+        const row = rows[i], solved = i < uniCount;
+        const cls = (k <= n && i === k - 1) || (k > n && i === uniCount - 1) ? "hit" : solved && row.fail ? "fail" : "";
+        h += `<tr class="${cls}"><td>(${c.i}) ${esc(L.eqText(c))}</td><td>${esc(WHY[c.why](c))}</td>`
+          + (solved ? `<td>${esc(row.applied)}</td><td>${esc(actText(row))}</td>` : `<td class="later">—</td><td class="later">—</td>`) + "</tr>";
+      });
+      $("s5-cons").innerHTML = genCount ? h : `<tr><td class="later">（等式はまだ無い）</td></tr>`;
+      $("s5-subst").innerHTML = uniCount ? `置換: ${code(rows[uniCount - 1].subst || "（空）")}` : "置換: （単一化の前）";
+      let msg;
+      if (k === 0) {
+        msg = `制約の生成: 型の分からない箇所に型変数を置く。引数 x（二箇所とも同じ）に α、+ の結果に t1、条件式全体に t2。定数 1 と 0 の型は整数と分かっている。「次へ」で後順走査の順に等式を書き出す。`;
+      } else if (k <= n) {
+        msg = `<span class="who">制約の生成: ${esc(L.nodeLabel(curCons.node))} の節点</span>${genText(curCons)}。判定はまだしない。`;
+        if (k === n) msg += " 等式がそろった。次からは単一化で一本ずつ解く。";
+      } else {
+        const row = rows[uniCount - 1];
+        msg = `<span class="who">制約の解決（単一化）</span>${unifyText(row)}`;
+        if (row.fail) {
+          const p = L.reportPos(row.c);
+          msg += ` ${code("x")} の位置 ${p.line}:${p.col} で型の誤りを報告する。`;
+        }
+        if (uniCount === n) msg += ` 全ての等式を処理した。失敗は ${rows.filter((x) => x.fail).length} 本で、報告は 1 件にとどまる。`;
+      }
+      $("s5-msg").innerHTML = msg;
+    });
+  })();
+
+  // ---------------------------------------------------------------- §6
+  (() => {
+    const cases = { plain: L.infer(L.PROGRAMS.isPosPlain), typed: L.infer(L.PROGRAMS.isPosTyped) };
+    function render(mode) {
+      pressGroup("data-s6", mode);
+      const inf = cases[mode], src = mode === "plain" ? L.PROGRAMS.isPosPlain : L.PROGRAMS.isPosTyped;
+      const fail = inf.solved.rows.find((r) => r.fail);
+      const at = L.reportPos(fail.c).line;
+      const ann = { 1: [{ html: "誤りを書いた箇所（n &gt; 0 のつもりで n + 0）" }] };
+      (ann[at] = ann[at] || []).push({ html: `報告される箇所（等式 (${fail.c.i}) で衝突）`, cls: "err" });
+      $("s6-prog").innerHTML = progHTML(src, { ann, gaps: { 1: "（離れた行）" }, cur: at });
+      let h = "<tr><th>行</th><th>等式</th><th>出どころ</th><th>置換を当てはめた形</th><th>処理</th></tr>";
+      inf.solved.rows.forEach((r) => {
+        h += `<tr class="${r.fail ? "fail" : ""}"><td>${r.c.line}</td><td>(${r.c.i}) ${esc(r.eq)}</td><td>${esc(WHY[r.c.why](r.c))}</td><td>${esc(r.applied)}</td><td>${esc(actText(r))}</td></tr>`;
+      });
+      $("s6-cons").innerHTML = h;
+      $("s6-msg").innerHTML = `${unifyText(fail)} (${fail.c.i}) は ${fail.c.line} 行目の「${esc(WHY[fail.c.why](fail.c))}」から生じた等式なので、<strong>${at} 行目</strong>で報告される。`
+        + (mode === "plain" ? "1 行目の等式は全て解け、isPos は整数を返す関数と推論されている。" : "書いた戻り値の型と本体の型が、1 行目の中で食い違う。");
+    }
+    document.querySelectorAll("[data-s6]").forEach((b) => b.addEventListener("click", () => render(b.dataset.s6)));
+    render("plain");
+  })();
+
+  // ---------------------------------------------------------------- §7
+  (() => {
+    const src = L.PROGRAMS.trace;
+    const r = L.check(src);
+    const ev = r.events.filter((e) => e.t !== "decl" || e.err || e.held);
+    stepper("s7", ev.length, (k) => {
+      const e = ev[k];
+      const line = e.pos ? e.pos.line : e.line;
+      const ann = {};
+      for (const x of ev.slice(0, k + 1)) {
+        if (!x.node || !["const", "lookup", "bin"].includes(x.t)) continue;
+        const l = x.node.pos.line;
+        (ann[l] = ann[l] || []).push(x);
+      }
+      const annHTML = {};
+      for (const l in ann) annHTML[l] = [{ html: "書き込んだ型: " + ann[l].map((x) => `${esc(L.exprText(x.node))} に ${esc(x.type)}`).join("、") }];
+      const o = {};
+      if (e.t === "lookup" && e.found) o.hit = { level: e.found.level, name: e.name };
+      if (e.t === "register" && !e.dup) o.add = { level: e.level, name: e.name };
+      if (e.t === "close") o.removed = e.removed;
+      $("s7-prog").innerHTML = progHTML(src, { cur: line, ann: annHTML,
+        tok: e.t === "lookup" ? { line, col: e.pos.col, len: e.name.length } : e.node && e.node.pos && e.t !== "register" && e.t !== "assign" ? { line, col: e.node.pos.col, len: L.nodeLabel(e.node).length } : null });
+      $("s7-st").innerHTML = tablesHTML(e.tables, o);
+      let t = "<tr><th>演算子</th><th>左の型</th><th>右の型</th><th>結果の型</th></tr>";
+      for (const row of L.TABLE_7_3) {
+        const hit = e.t === "bin" && e.row && e.row.join() === row.join();
+        t += `<tr class="${hit ? "hit" : ""}">${row.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`;
+      }
+      $("s7-ops").innerHTML = t;
+      const before = k > 0 ? ev[k - 1].errors.length : 0;
+      $("s7-errs").innerHTML = errsHTML(e.errors, before);
+      let msg = `${who(e)}`;
+      if (e.t === "register" && !e.declErr && !e.declHeld) msg += `宣言の規則: 前提 初期化式の型が ${esc(e.type)} → 正しい文。初期化式は ${esc(e.initType)} で、前提を満たす。`;
+      msg += eventText(e, { table: true });
+      if (k === 0) msg = `${who(e)}検査を始めるときに、大域の表を一枚積む。「次へ」で 1 行目の文を検査する。`;
+      if (k === ev.length - 1) msg += ` 検査を終えた。誤り一覧は ${e.errors.length} 件で空でないため、注釈付き構文木は後段に渡さない。`;
+      $("s7-msg").innerHTML = msg;
+    });
+  })();
+
+  // ---------------------------------------------------------------- #check
+  if (location.hash === "#check") {
+    const rows = L.CHECKS.map((c) => {
+      let actual, ok;
+      try { actual = c.actual(); ok = JSON.stringify(actual) === JSON.stringify(c.expected); } catch (err) { actual = `error: ${err.message}`; ok = false; }
+      return { c, actual, ok };
+    });
+    const ok = rows.filter((x) => x.ok).length;
+    $("check-area").innerHTML = `<section><h2>照合（${ok} / ${rows.length} 一致）</h2><div class="table-scroll"><table class="check">`
+      + "<tr><th>結果</th><th>出典</th><th>実際</th><th>期待</th></tr>"
+      + rows.map((x) => `<tr><td class="${x.ok ? "ok" : "ng"}">${x.ok ? "一致" : "不一致"}</td><td>${esc(x.c.source)}</td><td><code>${esc(JSON.stringify(x.actual))}</code></td><td><code>${esc(JSON.stringify(x.c.expected))}</code></td></tr>`).join("")
+      + "</table></div></section>";
+  }
+})();
+</script>
+</body>
+</html>
