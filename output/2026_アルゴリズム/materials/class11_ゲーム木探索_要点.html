@@ -77,12 +77,6 @@
   各節は、要は（リバーシで言うと）→ 解説ページの図を動かす例 → 用語での言い方、の順に並ぶ。節の番号は解説ページと同じである。
 </p>
 
-<p>
-  図の<strong>点数</strong>は、その局面が黒にとってどれだけ良いかを表す数である。
-  いちばん簡単なのは石の差（黒の石数 − 白の石数）で、§1 の図はこれを使う。
-  §4 では、石の差に角などのマスの位置も加えて点数を付ける。
-</p>
-
 <details class="toc" open>
   <summary>目次</summary>
   <ol>
@@ -145,14 +139,14 @@
     </figure>
     <p class="xp-status" id="s3-status" aria-live="polite"></p>
   </div>
-  <p class="key"><span class="label">用語で言うと</span>葉の評価値から順に、相手の手番の節点では子の最小値、自分の手番の節点では子の最大値をとって根の値を求め、その値を与えた手を選ぶ（ミニマックス法）。</p>
+  <p class="key"><span class="label">用語で言うと</span>この点数を<span class="term">評価値</span>と呼ぶ。葉の評価値から順に、相手の手番の節点では子の最小値、自分の手番の節点では子の最大値をとって根の値を求め、その値を与えた手を選ぶ（ミニマックス法）。</p>
   <p class="more"><a href="class11_ゲーム木探索.html#s3">解説ページ §3・図 3-1</a></p>
 </section>
 
 <!-- ============ 4 ============ -->
 <section id="s4">
   <h2><span class="num">4</span>読みを止めた先で角を取られることもある</h2>
-  <p class="yoha"><span class="label">要は</span>全部は読めないので、何手か先で読むのを止めて、その局面に点数を付けるしかない。3 手先で石を多く持っていても、その次に角を取られるなら悪い局面である。だから点数の付け方に「角を持っているか」「角の隣に打っていないか」を入れる。</p>
+  <p class="yoha"><span class="label">要は</span>終局まで読めれば、点数は最後の石の差で決まる。全部は読めないので、何手か先で読むのを止めて、途中の局面に点数を付けるしかない。3 手先で石を多く持っていても、その次に角を取られるなら悪い局面である。だから途中の局面の点数には、石の差に加えて「角を持っているか」「角の隣に打っていないか」を入れる。</p>
   <div class="xp">
     <div class="xp-row" role="group" aria-label="読む範囲">
       <button type="button" class="xp-btn" data-s4="cut" aria-pressed="true">3 手先で止める</button>
@@ -163,14 +157,14 @@
     </figure>
     <p class="xp-status" id="s4-status" aria-live="polite"></p>
   </div>
-  <p class="key"><span class="label">用語で言うと</span>決めた深さで読みを打ち切り、打ち切った局面を評価関数で採点する。打ち切りの先の損を見落とすことを<span class="term">水平線効果</span><span class="en">(horizon effect)</span> と呼び、評価関数の観点（マスの点数表、図 4-1）で補う。</p>
+  <p class="key"><span class="label">用語で言うと</span>決めた深さで読みを打ち切り、打ち切った局面の評価値を推定する。推定する関数を<span class="term">評価関数</span>と呼ぶ。打ち切りの先の損を見落とすことを<span class="term">水平線効果</span><span class="en">(horizon effect)</span> と呼び、評価関数の観点（マスの点数表、図 4-1）で補う。</p>
   <p class="more"><a href="class11_ゲーム木探索.html#s4">解説ページ §4・図 4-2</a></p>
 </section>
 
 <!-- ============ 5 ============ -->
 <section id="s5">
   <h2><span class="num">5</span>悪い返しが 1 つ見つかれば、その手は候補から外す</h2>
-  <p class="yoha"><span class="label">要は</span>黒の手 B を調べていて、白に「A より悪くなる返し」が 1 つ見つかったら、B はもう候補から外れる。白のほかの返しは調べなくても、選ぶ手は変わらない。白の強い返しから先に調べるほど、早く外せる。</p>
+  <p class="yoha"><span class="label">要は</span>黒の手 B を調べていて、白に「黒の点数が A より低くなる返し」が 1 つ見つかったら、B はもう候補から外れる。白のほかの返しは調べなくても、選ぶ手は変わらない。白の強い返しから先に調べるほど、早く外せる。</p>
   <div class="xp">
     <div class="xp-row" role="group" aria-label="手 C の下の白の返しの順序">
       <button type="button" class="xp-btn" data-s5="fig51" aria-pressed="true">図 5-1 の順</button>
@@ -390,10 +384,10 @@ const Logic = (() => {
       { from: "r", to: "B", cls: chosen === "B" ? "svg-arrow" : "svg-line" },
       ...leaves.map(([id, p]) => ({ from: p, to: id, cls: reply && p === chosen && nodes[id].cls === "svg-hl" ? "svg-arrow" : "svg-line" })),
     ];
-    draw($("s1-svg"), [[24, "現局面（黒番）"], [94, "黒が打った後"], [164, "白が返した後"]], edges, nodes);
+    draw($("s1-svg"), [[24, "現局面（黒番）"], [94, "黒が打った後の石の差"], [164, "白が返した後の石の差"]], edges, nodes);
     $("s1-status").textContent = reply
       ? `白は黒にとって一番いやな手を返す。A の後は白に角を取られて ${signed(worst.A)}、B の後は最悪でも ${signed(worst.B)}。だから B を打つ。`
-      : `黒が打った直後の石の差は A が ${signed(F.A.now)}、B が ${signed(F.B.now)}。たくさん返す A を打ちたくなるが、白の返しはまだ見ていない。`;
+      : `図の数は石の差（黒の石数 − 白の石数）で、大きいほど黒に良い。黒が打った直後は A が ${signed(F.A.now)}、B が ${signed(F.B.now)}。たくさん返す A を打ちたくなるが、白の返しはまだ見ていない。`;
   }
   document.querySelectorAll("[data-s1]").forEach((b) => b.addEventListener("click", () => s1(b.dataset.s1)));
 
@@ -466,7 +460,7 @@ const Logic = (() => {
     }
     draw($("s3-svg"), ROWS, edges, nodes);
     $("s3-status").textContent = [
-      "黒の手 A・B・C の後に、白の返しが 3 通りずつある。一番下は、そこまで進んだ局面の黒から見た点数である。",
+      "黒の手 A・B・C の後に、白の返しが 3 通りずつある。一番下の数は、その局面が黒にとってどれだけ良いかを表す点数で、大きいほど黒に良い。§1 の石の差も点数の一つである。",
       `白は黒の点数が一番小さくなる返しを打つ。だから A は ${L.minimax(t.children[0])}、B は ${L.minimax(t.children[1])}、C は ${L.minimax(t.children[2])}。C の先の 14 は、白が許さないので当てにならない。`,
       `黒はその中で一番大きい手を打つ。黒の点数は ${L.minimax(t)} で、手 ${bestA.name} を打つ。`,
     ][k];
@@ -506,7 +500,7 @@ const Logic = (() => {
     el(svg, "text", { x: 360, y: 140, class: "svg-small" }, "（双方の最善の進行だけを描く）");
     if (beyond) el(svg, "text", { x: 270, y: 290 - 4, class: "svg-small" }, "白が角を取る");
     $("s4-status").textContent = beyond
-      ? `止めた 1 手先では、A の進行で白が角を取り ${signed(F.A.beyond)} まで下がる。B は ${signed(F.B.beyond)}。本当は B が良い手であった。`
+      ? `止めた 1 手先では、A の進行で白が角を取り ${signed(F.A.beyond)} まで下がる。B は ${signed(F.B.beyond)}。本当は B が良い手であった。3 手先の点数に角の危なさを入れておけば、A を高く見すぎずに済む。`
       : `3 手先で読むのを止め、その局面に点数を付けると A が ${signed(F.A.cut)}、B が ${signed(F.B.cut)}。CPU は A を打つ。その先は見ていない。`;
   }
   document.querySelectorAll("[data-s4]").forEach((b) => b.addEventListener("click", () => s4(b.dataset.s4)));
@@ -567,7 +561,7 @@ const Logic = (() => {
     else if (last.t === "cut" || applied.slice(s5.stops[s5.step - 1]).some((e) => e.t === "cut")) {
       const c = applied.slice(s5.stops[s5.step - 1]).find((e) => e.t === "cut");
       const n = (function find(x) { if (x.id === c.id) return x; for (const k of x.children) { const r = find(k); if (r) return r; } })(t);
-      msg = `白に ${c.best} になる返しがあるので、${n.name} は ${c.best} 以下と決まり、A の ${fmt(c.alpha)} に届かない。${n.name} は候補から外し、白の残り ${c.pruned.length} 通りの返しは調べない。`;
+      msg = `白に黒の点数が ${c.best} になる返しがあるので、${n.name} は ${c.best} 以下と決まり、A の ${fmt(c.alpha)} に届かない。${n.name} は候補から外し、白の残り ${c.pruned.length} 通りの返しは調べない。`;
     } else {
       const leaf = applied.slice(s5.stops[s5.step - 1]).find((e) => e.t === "leaf");
       msg = `白の返しの後の局面を評価すると ${leaf.value}（${leaves} つ目）。`;
