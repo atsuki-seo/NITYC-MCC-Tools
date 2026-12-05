@@ -143,7 +143,7 @@
       <button type="button" class="xp-btn" id="s3-reset">最初から</button>
     </div>
     <figure>
-      <svg id="s3-svg" viewBox="0 0 580 230" role="img" aria-label="図3-1の木。黒の手A・B・Cの後に白の返しが3通りずつあり、局面の点数は手Aの下が3・12・8、手Bの下が2・4・6、手Cの下が14・5・2"></svg>
+      <svg id="s3-svg" viewBox="0 0 580 230" role="img" aria-label="図3-1の木。黒の手A・B・Cの後に白の返しが3通りずつあり、局面の点数は手Aの下が+3・+12・+8、手Bの下が+2・+4・+6、手Cの下が+14・+5・+2"></svg>
     </figure>
     <p class="xp-status" id="s3-status" aria-live="polite"></p>
   </div>
@@ -176,7 +176,7 @@
   <div class="xp">
     <div class="xp-row" role="group" aria-label="手 C の下の白の返しの順序">
       <button type="button" class="xp-btn" data-s5="fig51" aria-pressed="true">図 5-1 の順</button>
-      <button type="button" class="xp-btn" data-s5="fig53" aria-pressed="false">C の下を 2・5・14 の順（図 5-3）</button>
+      <button type="button" class="xp-btn" data-s5="fig53" aria-pressed="false">C の下を +2・+5・+14 の順（図 5-3）</button>
     </div>
     <div class="xp-row" style="margin-top:0.45rem">
       <button type="button" class="xp-btn" id="s5-next">次へ</button>
@@ -319,7 +319,7 @@ const Logic = (() => {
     { source: "表 4-1", quote: "1秒に 100 万局面を評価できると仮定した場合の所要時間の目安。深さを 2 増やすごとに時間は 100 倍になる。",
       actual: () => [2, 4, 6, 8, 10].map((d) => leafRow(10, d)),
       expected: [["100", "0.0001 秒"], ["1 万", "0.01 秒"], ["100 万", "1 秒"], ["1 億", "約 2 分"], ["100 億", "約 3 時間"]] },
-    { source: "図 3-1", quote: "相手の手番では最小値をとるのでA・B・Cの値は3・2・2となり、自分の手番では最大値をとるので根の値は3となって手Aが選ばれることを示す図",
+    { source: "図 3-1", quote: "相手の手番では最小値をとるのでA・B・Cの値は+3・+2・+2となり、自分の手番では最大値をとるので根の値は+3となって手Aが選ばれることを示す図",
       actual: () => { const t = buildTree(FIG31); return [t.children.map(minimax), minimax(t)]; }, expected: [[3, 2, 2], 3] },
     { source: "図 4-2", quote: "手Aの進行は深さ3の局面で評価値+8、手Bの進行は+3であり、手Aが選ばれる。しかし打ち切りの線の1手先では、手Aの進行で相手が角を取り評価値は−20に下がり、手Bの進行は+5となる。",
       actual: () => [pick({ A: FIG42.A.cut, B: FIG42.B.cut }), pick({ A: FIG42.A.beyond, B: FIG42.B.beyond })], expected: ["A", "B"] },
@@ -343,7 +343,7 @@ const Logic = (() => {
   const $ = (id) => document.getElementById(id);
   const NS = "http://www.w3.org/2000/svg";
   const fmt = (v) => (v === Infinity ? "+∞" : v === -Infinity ? "−∞" : v < 0 ? "−" + -v : String(v));
-  const signed = (v) => (v > 0 ? "+" + v : fmt(v));
+  const signed = (v) => (v > 0 && v !== Infinity ? "+" + v : fmt(v));
 
   function el(parent, tag, attrs, text) {
     const e = document.createElementNS(NS, tag);
@@ -513,7 +513,7 @@ const Logic = (() => {
   // ---------------------------------------------------------------- §3
   const s3render = stepper({
     svg: "s3-svg", status: "s3-status", next: "s3-next", reset: "s3-reset",
-    spec: L.FIG31, names: ["A", "B", "C"], f: String, x0: 182, gap: 46,
+    spec: L.FIG31, names: ["A", "B", "C"], f: signed, x0: 182, gap: 46,
     intro: "§1 と同じことを、黒の手 A・B・C の 3 つで行う。一番下の数は、その局面が黒にとってどれだけ良いかを表す点数で、大きいほど黒に良い。§1 の石の差も点数の一つである。",
   });
 
@@ -589,7 +589,7 @@ const Logic = (() => {
       const d = done[n.id];
       if (!d) return n.depth === 0 ? "現局面" : n.name;
       const words = d.b === "lower" ? " 以上" : d.b === "upper" ? " 以下" : "";
-      return (n.depth === 0 ? "" : n.name + "：") + d.v + words;
+      return (n.depth === 0 ? "" : n.name + "：") + signed(d.v) + words;
     };
     (function walk(n) {
       const isLast = last && (last.id === n.id) && !finished;
@@ -597,7 +597,7 @@ const Logic = (() => {
       nodes[n.id] = {
         x: pos[n.id], y: rowY[n.depth], w: n.leaf ? 38 : 88, dash: pr,
         cls: isLast || (finished && n.depth === 0) ? "svg-hl" : done[n.id] ? "svg-cell" : "svg-cell-plain",
-        text: n.leaf ? String(n.value) : label(n),
+        text: n.leaf ? signed(n.value) : label(n),
         textCls: done[n.id] ? "svg-text" : n.leaf ? "svg-faint" : "svg-small",
       };
       n.children.forEach((c) => { edges.push({ from: n.id, to: c.id, cls: pruned.has(c.id) ? "svg-line svg-dash" : "svg-line" }); walk(c); });
@@ -609,19 +609,19 @@ const Logic = (() => {
     else if (last.t === "cut" || applied.slice(s5.stops[s5.step - 1]).some((e) => e.t === "cut")) {
       const c = applied.slice(s5.stops[s5.step - 1]).find((e) => e.t === "cut");
       const n = (function find(x) { if (x.id === c.id) return x; for (const k of x.children) { const r = find(k); if (r) return r; } })(t);
-      msg = `白に ${c.best} 点の返しがあるので、白は ${n.name} の後で ${c.best} 点以下の返しを選ぶ。${n.name} は ${c.best} 点以下と決まり、A の ${fmt(c.alpha)} 点より小さい。黒は ${n.name} を打たないので、白の残り ${c.pruned.length} 通りの返しは調べない。`;
+      msg = `白に ${signed(c.best)} 点の返しがあるので、白は ${n.name} の後で ${signed(c.best)} 点以下の返しを選ぶ。${n.name} は ${signed(c.best)} 点以下と決まり、A の ${signed(c.alpha)} 点より小さい。黒は ${n.name} を打たないので、白の残り ${c.pruned.length} 通りの返しは調べない。`;
     } else {
       const leaf = applied.slice(s5.stops[s5.step - 1]).find((e) => e.t === "leaf");
-      msg = `白の返しの点数は ${leaf.value} 点（調べた返しは ${leaves} つ目）。`;
+      msg = `白の返しの点数は ${signed(leaf.value)} 点（調べた返しは ${leaves} つ目）。`;
       const ex = applied.slice(s5.stops[s5.step - 1]).filter((e) => e.t === "exit" && e.parent === t.id);
       if (ex.length && !finished) {
-        const nm = nodes[ex[0].id].text.split("：")[0], v = fmt(ex[0].value);
+        const nm = nodes[ex[0].id].text.split("：")[0], v = signed(ex[0].value);
         msg += `${nm} の下の白の返しを全部見た。白は一番小さい返しを選ぶので、${nm} は ${v} 点。` +
-               `黒は ${nm} を打てば ${fmt(alphaRoot)} 点になるので、残りの手は ${fmt(alphaRoot)} 点より大きくなるかだけを調べればよい。`;
+               `黒は ${nm} を打てば ${signed(alphaRoot)} 点になるので、残りの手は ${signed(alphaRoot)} 点より大きくなるかだけを調べればよい。`;
       }
     }
     if (finished && s5.step > 0) msg += "　";
-    if (finished) msg += `黒は ${done[t.id].v} 点の A を打つ。全部調べた場合（§3）と同じ答えを、9 通り中 ${leaves} 通りの返しを調べるだけで出した。`;
+    if (finished) msg += `黒は ${signed(done[t.id].v)} 点の A を打つ。全部調べた場合（§3）と同じ答えを、9 通り中 ${leaves} 通りの返しを調べるだけで出した。`;
     $("s5-status").textContent = msg;
     $("s5-next").disabled = $("s5-all").disabled = finished;
   }
