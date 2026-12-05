@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<!--
+  Companion page to class09_BNF記法と構文木.html.
+  Each section states its point first, then shows one live example with a
+  single control, then one line on what the example showed. The page is
+  meant to convey the lecture on its own, without the main page.
+
+  Not in the main page (labelled on screen):
+    - Section 6 grammar: grammar G with "-" added and num in place of id.
+    - Section 7 grammars: the layered grammar extended with "-" and "*",
+      and the two altered grammars (recursion flipped, levels swapped).
+  Open with #check to run CHECKS (values taken from the main page).
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="parent-material" content="class09_BNF記法と構文木.html">
+<title>BNF記法と構文木 — 要点と動く例 | コンパイラ</title>
+<link rel="icon" href="assets/kousho.svg">
+<link rel="stylesheet" href="assets/material.css">
+<style>
+  .lead { font-size: 0.95rem; }
+  .flow {
+    display: flex; flex-wrap: wrap; gap: 0.3rem 0.4rem; align-items: center;
+    font-size: 0.75rem; margin: 0.8rem 0 0; padding: 0; list-style: none;
+  }
+  .flow li { margin: 0; }
+  .flow a {
+    display: inline-block; padding: 0.15rem 0.6rem; border: 1px solid var(--c-accent);
+    border-radius: 1rem; color: var(--c-accent); text-decoration: none; background: var(--c-surface);
+  }
+  .flow .arrow { color: var(--c-muted); }
+
+  .point {
+    border-left: 6px solid var(--c-accent); background: var(--c-accent-soft);
+    padding: 0.8rem 1rem; border-radius: 0 0.3rem 0.3rem 0; margin: 0 0 1rem; font-size: 0.92rem;
+  }
+  .point p { margin: 0.35rem 0; }
+  .point p:first-of-type { margin-top: 0; }
+  .point p:last-child { margin-bottom: 0; }
+  .tag {
+    display: block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; color: var(--c-accent);
+    margin-bottom: 0.2rem;
+  }
+  .demo {
+    border: 1px solid var(--c-line); border-radius: 0.4rem; padding: 0.8rem 0.9rem;
+    background: var(--c-bg); margin: 0;
+  }
+  .demo .tag { color: var(--c-quiz); }
+  .how { font-size: 0.8rem; color: var(--c-muted); margin: 0 0 0.6rem; }
+  .takeaway { font-size: 0.9rem; margin: 1rem 0 0; padding-left: 1.4em; text-indent: -1.4em; }
+  .takeaway::before { content: "→ "; color: var(--c-accent); font-weight: 700; }
+  .more { font-size: 0.72rem; text-align: right; margin: 0.6rem 0 0; }
+  .more a { color: var(--c-muted); }
+
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0 0 0.6rem;
+    font-size: 0.78rem;
+  }
+  .controls .lbl { color: var(--c-muted); }
+  button.chip {
+    font: inherit; font-size: 0.72rem; line-height: 1.5; padding: 0.2rem 0.7rem;
+    border: 1px solid var(--c-accent); border-radius: 1rem; background: var(--c-surface);
+    color: var(--c-accent); cursor: pointer;
+  }
+  button.chip[aria-pressed="true"] { background: var(--c-accent); color: var(--c-surface); }
+  button.chip:disabled { opacity: 0.4; cursor: default; }
+  button.chip:focus-visible, input:focus-visible { outline: 3px solid var(--c-accent); outline-offset: 2px; }
+  input.expr {
+    font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; font-size: 0.8rem;
+    padding: 0.25rem 0.5rem; border: 1px solid var(--c-line); border-radius: 0.3rem;
+    background: var(--c-surface); color: var(--c-text); width: 100%; max-width: 15rem;
+  }
+  input[type="range"] { width: 10rem; max-width: 100%; accent-color: var(--c-accent); }
+  .stage { overflow-x: auto; overflow-y: hidden; }
+  .msg { font-size: 0.8rem; margin: 0.5rem 0 0; min-height: 1.4em; }
+  .msg.err { color: var(--c-warn); font-weight: 700; }
+  .grammar {
+    font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; font-size: 0.72rem;
+    white-space: pre-wrap; overflow-x: auto; background: var(--c-code-bg); padding: 0.4rem 0.6rem;
+    border-radius: 0.3rem; margin: 0 0 0.6rem; line-height: 1.6;
+  }
+  .note-src { font-size: 0.7rem; color: var(--c-muted); margin: -0.3rem 0 0.6rem; }
+
+  /* symbols drawn as boxes: filled = nonterminal, outlined = terminal */
+  .sym {
+    display: inline-block; min-width: 1.5em; padding: 0 0.3em; margin: 0.1em 0.08em;
+    text-align: center; border: 2px solid var(--c-line); border-radius: 0.25em;
+    font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; font-size: 0.78rem; line-height: 1.6;
+  }
+  .sym.nt { background: var(--c-accent-soft); border-color: var(--c-accent); }
+  .sym.hl { background: var(--c-warn-soft); border-color: var(--c-warn); }
+  .sym.err { background: var(--c-warn-soft); border-color: var(--c-warn); border-style: dashed; }
+  .legend { font-size: 0.72rem; color: var(--c-muted); margin: 0.3rem 0 0.6rem; }
+  .legend .sym { font-size: 0.66rem; }
+
+  /* section 1 */
+  .fa { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; font-size: 0.75rem; margin: 0.3rem 0 0.5rem; }
+  .fa .st {
+    display: inline-flex; align-items: center; justify-content: center; width: 2em; height: 2em;
+    border-radius: 50%; border: 2px solid var(--c-accent); background: var(--c-surface);
+    font-variant-numeric: tabular-nums; transition: background 0.15s;
+  }
+  .fa .st.on { background: var(--c-accent); color: var(--c-surface); }
+  .fa .st.missing { border-style: dashed; border-color: var(--c-muted); color: var(--c-muted); }
+  .fa .st.missing.err { border-color: var(--c-warn); color: var(--c-warn); background: var(--c-warn-soft); border-style: solid; }
+  .sub { font-size: 0.75rem; font-weight: 700; margin: 0.7rem 0 0.2rem; }
+
+  /* section 2 */
+  .lexgrid { display: grid; gap: 0.25rem 0.12rem; align-items: center; font-size: 0.78rem; width: max-content; }
+  .lexgrid .rowlbl { font-size: 0.68rem; color: var(--c-muted); padding-right: 0.4rem; white-space: nowrap; }
+  .lexgrid .c {
+    text-align: center; border: 2px solid var(--c-line); border-radius: 0.2rem; min-height: 1.8em; line-height: 1.6;
+    font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; padding: 0 0.15em;
+  }
+  .lexgrid .c.space { border-style: dashed; }
+  .lexgrid .c.tok { border-color: var(--c-accent); }
+  .lexgrid .c.kind { border-color: var(--c-warn); background: var(--c-warn-soft); font-weight: 700; }
+  .lexgrid .c.bad { border-color: var(--c-warn); background: var(--c-warn-soft); }
+  .lexgrid .c.info { border: none; font-size: 0.62rem; color: var(--c-muted); font-family: inherit; line-height: 1.3; }
+
+  /* section 3 */
+  .callgrid { display: grid; gap: 0.25rem 0.3rem; width: max-content; font-size: 0.85rem; }
+  .callgrid .c {
+    text-align: center; border: 2px solid var(--c-line); border-radius: 0.2rem; padding: 0 0.35em; line-height: 1.6;
+    font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace;
+  }
+  .callgrid .c.opt { background: var(--c-accent-soft); border-color: var(--c-accent); }
+  .callgrid .c.rep { background: var(--c-warn-soft); border-color: var(--c-warn); }
+  .callgrid .c.bad { border-color: var(--c-warn); border-style: dashed; background: var(--c-warn-soft); }
+  .callgrid .part { font-size: 0.62rem; color: var(--c-muted); text-align: center; line-height: 1.3; white-space: nowrap; }
+  .callgrid .grp { font-size: 0.62rem; text-align: center; border-top: 2px solid var(--c-warn); color: var(--c-warn); line-height: 1.4; }
+
+  /* section 4 */
+  .two { display: flex; flex-wrap: wrap; gap: 0.8rem 1.2rem; align-items: flex-start; }
+  .two > * { min-width: 0; max-width: 100%; }
+  ol.forms { list-style: none; padding: 0; margin: 0; font-size: 0.78rem; }
+  ol.forms li { margin: 0.15rem 0; white-space: nowrap; }
+  ol.forms .arrow { display: inline-block; width: 1.3em; color: var(--c-muted); }
+  ol.forms .rule { font-size: 0.68rem; color: var(--c-warn); margin-left: 0.4rem; }
+  ol.forms .done { font-size: 0.68rem; color: var(--c-quiz); margin-left: 0.4rem; font-weight: 700; }
+  .cap { font-size: 0.7rem; color: var(--c-muted); margin: 0.2rem 0 0; }
+
+  /* trees */
+  .tree .n-nt { fill: var(--c-accent-soft); stroke: var(--c-accent); stroke-width: 2; }
+  .tree .n-t  { fill: var(--c-surface); stroke: var(--c-line); stroke-width: 2; }
+  .tree .n-op { fill: var(--c-surface); stroke: var(--c-accent); stroke-width: 2; }
+  .tree .n-hl { fill: var(--c-warn-soft); stroke: var(--c-warn); stroke-width: 3; }
+  .tree .lab { fill: var(--c-text); font-size: 15px; text-anchor: middle; font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; }
+  .tree .val { fill: var(--c-quiz); font-size: 14px; font-weight: 700; paint-order: stroke; stroke: var(--c-bg); stroke-width: 4px; }
+  .tree .edge { stroke: var(--c-muted); stroke-width: 1.6; }
+  .tree .pop { animation: pop 0.35s ease-out both; }
+  @keyframes pop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+  svg .cur { fill: var(--c-warn-soft); stroke: var(--c-warn); stroke-width: 3; }
+  .s1 .lab { fill: var(--c-text); font-size: 15px; text-anchor: middle; font-family: monospace; }
+  .s1 .rl { fill: var(--c-muted); font-size: 14px; text-anchor: middle; }
+
+  .trees { display: flex; flex-wrap: wrap; gap: 0.6rem 1.4rem; align-items: flex-start; }
+  .trees figure { margin: 0; text-align: left; max-width: 100%; }
+  .trees figcaption { margin-top: 0.2rem; }
+  .result { font-size: 0.85rem; margin: 0 0 0.4rem; }
+  .result b { color: var(--c-quiz); }
+
+  table.check { font-size: 0.7rem; }
+  table.check td.ok { color: var(--c-quiz); font-weight: 700; }
+  table.check td.ng { color: var(--c-warn); font-weight: 700; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tree .pop { animation: none; }
+    .fa .st { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc-head">
+  <p class="eyebrow"><img class="crest" src="assets/kousho.svg" alt="" aria-hidden="true">弓削商船高等専門学校 情報工学科 5年 後期<br>
+  コンパイラ</p>
+  <h1>BNF記法と構文木 — 要点と動く例</h1>
+  <p class="doc-meta">担当: 瀬尾敦生 ／ 2026年度 ／ 詳しい説明: <a href="class09_BNF記法と構文木.html">BNF記法と構文木</a></p>
+</header>
+
+<div id="check-area"></div>
+
+<section id="s0">
+  <h2>この回の話</h2>
+  <div class="point">
+    <span class="tag">一言で</span>
+    <p>
+      <span class="term">構文解析</span><span class="en">(parsing)</span> は、字句解析が切り出したトークンの並びが言語の規則に合うかを調べ、合えば木の形にまとめる工程である。
+      この回は、その規則を書く方法（<strong>文脈自由文法と BNF</strong>）と、規則から作られる木（<strong>構文木</strong>）を扱う。
+    </p>
+  </div>
+  <p class="lead">
+    話は次の順に進む。各節は、要点を先に書き、動く例で確かめ、例から分かることを一行で締める。
+  </p>
+  <ol class="flow">
+    <li><a href="#s1">入れ子は再帰で書く</a></li><li class="arrow">→</li>
+    <li><a href="#s2">文法の部品</a></li><li class="arrow">→</li>
+    <li><a href="#s3">BNF と EBNF</a></li><li class="arrow">→</li>
+    <li><a href="#s4">導出</a></li><li class="arrow">→</li>
+    <li><a href="#s5">構文木と AST</a></li><li class="arrow">→</li>
+    <li><a href="#s6">あいまいさ</a></li><li class="arrow">→</li>
+    <li><a href="#s7">優先順位と結合性</a></li>
+  </ol>
+</section>
+
+<!-- ============ 1 ============ -->
+<section id="s1">
+  <h2><span class="num">1</span>入れ子の構造を有限の規則で書く</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      プログラムには <code>((a + b) + c)</code> のような入れ子が現れ、その深さに上限はない。
+      括弧の対応を確かめるには開いたままの括弧の数を覚える必要があるが、状態の数が決まっている有限オートマトン（正規表現）では、どこかの深さで覚えきれなくなる。
+    </p>
+    <p>
+      「識別子は式である」「式を ( と ) で囲んだものは式である」のように、定義の中で自分自身を参照する
+      <span class="term">再帰的定義</span><span class="en">(recursive definition)</span> なら、少ない規則でどの深さも書ける。
+      綴りは字句解析、並びは構文解析という分担は、この違いから来ている。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">入れ子の深さを変えると、二つの方法で同じ式を読む。</p>
+    <div class="controls">
+      <label class="lbl" for="s1-depth">深さ</label>
+      <input type="range" id="s1-depth" min="1" max="7" value="2">
+      <output id="s1-depth-out" for="s1-depth">2</output>
+    </div>
+    <p class="sub">状態を 4 つだけ持つオートマトン（深さ 0〜3 を覚える）</p>
+    <div class="fa" id="s1-fa" aria-live="polite"></div>
+    <p class="sub">再帰的定義（規則 1: 識別子は式　規則 3: 式を括弧で囲んだものは式）</p>
+    <div class="stage" id="s1-stage"></div>
+    <p class="msg" id="s1-msg" aria-live="polite"></p>
+  </div>
+  <p class="takeaway">状態の数を増やしても、さらに一段深い入れ子で同じことが起きる。再帰的定義では、深さは規則を重ねた段数として形に現れるため、規則の数は増えない。</p>
+  <p class="more"><a href="class09_BNF記法と構文木.html#s1">詳しい説明（1 節）</a></p>
+</section>
+
+<!-- ============ 2 ============ -->
+<section id="s2">
+  <h2><span class="num">2</span>文脈自由文法 — 終端記号・非終端記号・生成規則</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      再帰的定義を記号で書く枠組みが <span class="term">文脈自由文法</span><span class="en">(context-free grammar)</span> である。次の四つで言語を定める。
+    </p>
+    <p>
+      <span class="term">終端記号</span>: 文に実際に現れる、それ以上置き換えない記号。
+      <span class="term">非終端記号</span>: 「式」のようなまとまりの名前。
+      <span class="term">生成規則</span>: 非終端記号を記号の並びに置き換えてよいという規則（<code>左辺 → 右辺</code>）。
+      <span class="term">開始記号</span>: 文全体を表す非終端記号。
+    </p>
+    <p>
+      構文解析の文法では、<strong>終端記号は文字ではなくトークンの種別</strong>である。<code>x1</code> も <code>y</code> も同じ <code>id</code> になる。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">以下では、式の文法 G を例に使う。ソースコードを書き換えると、文法が受け取る終端記号の列が変わる。</p>
+    <p class="grammar" id="s2-grammar"></p>
+    <p class="legend">
+      <span class="sym nt">E</span> 塗り＝非終端記号（E が開始記号）　<span class="sym">+</span> 枠だけ＝終端記号　| は左辺が同じ規則の区切りであり、G の生成規則は 4 つ
+    </p>
+    <div class="controls">
+      <input class="expr" id="s2-in" aria-label="ソースコード" value="x1 = 42 + y" spellcheck="false" autocomplete="off">
+      <button class="chip" data-v="x1 = 42 + y">x1 = 42 + y</button>
+      <button class="chip" data-v="x1 &lt;= 25">x1 &lt;= 25</button>
+      <button class="chip" data-v="a + b * c">a + b * c</button>
+    </div>
+    <div class="stage" id="s2-stage"></div>
+    <p class="msg" id="s2-msg" aria-live="polite"></p>
+  </div>
+  <p class="takeaway">文法が見るのは最下段の種別の並びだけである。<code>&lt;=</code> は一つの記号であり、空白は残らない。綴りや値は、各記号に添えた情報として後段へ渡る。</p>
+  <p class="more"><a href="class09_BNF記法と構文木.html#s2">詳しい説明（2 節）</a></p>
+</section>
+
+<!-- ============ 3 ============ -->
+<section id="s3">
+  <h2><span class="num">3</span>BNF と EBNF</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      <span class="term">BNF</span><span class="en">(Backus-Naur form)</span> は文法を書く記法であり、非終端記号を <code>&lt;式&gt;</code> と山括弧で囲み、→ の代わりに <code>::=</code>、選択肢の区切りに <code>|</code> を使う。
+      言語の仕様書の多くはこの記法かその拡張で書かれている。
+    </p>
+    <p>
+      <span class="term">EBNF</span><span class="en">(extended BNF)</span> は略記を加えたもので、<code>[ x ]</code> は「x を省いてよい」、<code>{ x }</code> は「x を 0 回以上繰り返す」を表す。
+      どちらも BNF の再帰で書き直せるため、<strong>書ける言語は BNF と変わらない</strong>。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">関数呼び出しを書き換えると、トークンが EBNF の規則のどの部分に当たるかが分かる。引数の式は識別子か数一つとする。</p>
+    <p class="grammar">&lt;呼び出し&gt; ::= id "(" [ &lt;式&gt; { "," &lt;式&gt; } ] ")"</p>
+    <div class="controls">
+      <input class="expr" id="s3-in" aria-label="関数呼び出し" value="f(x, y, z)" spellcheck="false" autocomplete="off">
+      <button class="chip" data-v="f(x, y, z)">f(x, y, z)</button>
+      <button class="chip" data-v="f()">f()</button>
+      <button class="chip" data-v="f(x)">f(x)</button>
+      <button class="chip" data-v="f(x, )">f(x, )</button>
+      <button class="chip" data-v="f(, y)">f(, y)</button>
+    </div>
+    <div class="stage" id="s3-stage"></div>
+    <p class="msg" id="s3-msg" aria-live="polite"></p>
+  </div>
+  <p class="takeaway"><code>{ }</code> は「<code>,</code> と式」の組で繰り返すため、<code>,</code> の後に式が無い列は当てはまらない。BNF では同じ繰り返しを、自分を参照する規則 <code>&lt;引数並び&gt; ::= &lt;式&gt; | &lt;引数並び&gt; , &lt;式&gt;</code> で書く。</p>
+  <p class="more"><a href="class09_BNF記法と構文木.html#s3">詳しい説明（3 節）</a></p>
+</section>
+
+<!-- ============ 4 ============ -->
+<section id="s4">
+  <h2><span class="num">4</span>導出 — 開始記号から文を生み出す</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      開始記号から始め、生成規則を 1 回ずつ当てはめて非終端記号を一つずつ置き換えていく手順を <span class="term">導出</span><span class="en">(derivation)</span> と呼ぶ（1 回の置き換えを ⇒ で書く）。
+      終端記号だけの並びに行き着けば、その並びは文法の言語に属する。どう置き換えても行き着かない並びは属さない。
+    </p>
+    <p>
+      常に最も左の非終端記号を置き換えるのが <span class="term">最左導出</span>、最も右を置き換えるのが <span class="term">最右導出</span> である。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">文法 G で <code>a + b * c</code>（トークン列 <code>id + id * id</code>）を導出する。「次へ」で 1 段進み、強調した記号が置き換わる。</p>
+    <div class="controls">
+      <button class="chip" id="s4-left" aria-pressed="true">最左導出</button>
+      <button class="chip" id="s4-right" aria-pressed="false">最右導出</button>
+      <span class="lbl">　</span>
+      <button class="chip" id="s4-prev">◀ 戻る</button>
+      <button class="chip" id="s4-next">次へ ▶</button>
+    </div>
+    <div class="two">
+      <div class="stage"><ol class="forms" id="s4-forms" aria-live="polite"></ol></div>
+      <div class="stage" id="s4-tree"></div>
+    </div>
+    <p class="cap">①〜⑤ は、最左導出でその記号を置き換える順番である。木は、置き換えた記号の下に右辺の記号を子として付けたもの。</p>
+  </div>
+  <p class="takeaway">最左と最右では置き換える順番（①②③④⑤ と ①③⑤④②）が違うが、どの E にどの規則を当てたかは同じで、できあがる木も同じになる。</p>
+  <p class="more"><a href="class09_BNF記法と構文木.html#s4">詳しい説明（4 節）</a></p>
+</section>
+
+<!-- ============ 5 ============ -->
+<section id="s5">
+  <h2><span class="num">5</span>構文木と抽象構文木</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      導出で当てはめた規則を、置き換えた記号の下に右辺を子として付けて写した木が <span class="term">構文木</span><span class="en">(parse tree)</span> である。
+      葉を左から読むと元の文になる。置き換えた順番は記録されないため、最左導出でも最右導出でも同じ木になる。
+    </p>
+    <p>
+      後段の処理（意味解析やコード生成）に要るのは、何と何にどの演算をするかだけである。
+      構文木から括弧と、子が一つだけの節点の連なりを除き、演算子と被演算子だけを残した木を <span class="term">抽象構文木</span><span class="en">(abstract syntax tree, AST)</span> と呼び、これが後段に渡される。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">文法 G の式を書き換えると、二つの木が変わる。括弧を足したり外したりすると違いが分かる。</p>
+    <div class="controls">
+      <input class="expr" id="s5-in" aria-label="式" value="(a + b) * c" spellcheck="false" autocomplete="off">
+      <button class="chip" data-v="(a + b) * c">(a + b) * c</button>
+      <button class="chip" data-v="((a + b)) * c">((a + b)) * c</button>
+      <button class="chip" data-v="(((a + b))) * c">(((a + b))) * c</button>
+    </div>
+    <div class="trees" id="s5-stage"></div>
+    <p class="msg" id="s5-msg" aria-live="polite"></p>
+  </div>
+  <p class="takeaway">括弧を足すと構文木だけが大きくなり、抽象構文木は変わらない。括弧の役目は「どこをまとめるか」であり、それは木の形そのものに置き換わる。</p>
+  <p class="more"><a href="class09_BNF記法と構文木.html#s5">詳しい説明（5 節）</a></p>
+</section>
+
+<!-- ============ 6 ============ -->
+<section id="s6">
+  <h2><span class="num">6</span>あいまいな文法</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      一つの文に構文木が二つ以上できる文法を <span class="term">あいまい</span><span class="en">(ambiguous)</span> な文法と呼ぶ。
+      木の形は計算の順序そのものなので、木が違えば意味（計算の結果）も違い、文の意味が一つに定まらない。
+    </p>
+    <p>
+      最左導出と最右導出があることは、あいまいさではない（どちらも同じ木を与えうる）。
+      あいまいさは文法の性質であり、同じ言語をあいまいでない文法で書き直せることがある。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">式を書き換えると、この文法で作れる構文木をすべて数える。木を切り替えて計算の順序を比べる。</p>
+    <div id="s6-ex"></div>
+  </div>
+  <p class="takeaway">演算子が一種類の <code>10 - 4 - 3</code> でも、どこを先にまとめるかで木が二つでき、結果が 3 と 9 に分かれる。強調した演算子が最後に計算される。</p>
+  <p class="more"><a href="class09_BNF記法と構文木.html#s6">詳しい説明（6 節）</a></p>
+</section>
+
+<!-- ============ 7 ============ -->
+<section id="s7">
+  <h2><span class="num">7</span>優先順位と結合性を文法で定める</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      演算子の強さの順を <span class="term">優先順位</span>、同じ強さの演算子が並んだときにまとまる向きを <span class="term">結合性</span> と呼ぶ。どちらも文法の形で決められる。
+    </p>
+    <p>
+      演算子ごとに段（非終端記号）を分けると、<strong>下の段ほど先にまとまり、優先順位が高くなる</strong>。
+      <code>E → E - T</code> のように左辺が右辺の左端に再び現れる <span class="term">左再帰</span> は左から、<code>P → F ^ P</code> のような <span class="term">右再帰</span> は右からまとめる。
+      こうして書いた文法は、どの式にも構文木を一つしか与えない。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">文法を切り替えると、同じ式でも木の形と結果が変わる。^ はべき乗を表す。</p>
+    <div id="s7-ex"></div>
+  </div>
+  <p class="takeaway">段の上下を入れ替えると優先順位が、再帰の向きを逆にすると結合性が変わる。計算の順序は、文法の形だけで決まる。</p>
+  <p class="more"><a href="class09_BNF記法と構文木.html#s7">詳しい説明（7 節）</a></p>
+</section>
+
+<!-- ============ 8 ============ -->
+<section id="s8">
+  <h2><span class="num">8</span>まとめ</h2>
+  <ul>
+    <li>深さに上限のない入れ子は有限オートマトンでは扱えず、自分を参照する再帰的定義で書く。</li>
+    <li>文脈自由文法は、終端記号・非終端記号・生成規則・開始記号で言語を定める。構文解析の終端記号はトークンの種別である。</li>
+    <li>BNF は <code>&lt; &gt;</code>・<code>::=</code>・<code>|</code> で文法を書く。EBNF の <code>[ ]</code>・<code>{ }</code> は略記であり、書ける言語は変わらない。</li>
+    <li>導出は開始記号から規則を一回ずつ当てはめる手順で、導出できる文の全体が文法の言語である。</li>
+    <li>構文木は当てはめた規則を写した木で、導出の順序によらない。抽象構文木は演算子と被演算子だけを残した木で、後段に渡される。</li>
+    <li>一つの文に構文木が二つ以上ある文法はあいまいであり、文の意味が定まらない。</li>
+    <li>段を分けると優先順位が、左再帰・右再帰で結合性が決まり、構文木が一つに定まる。</li>
+  </ul>
+</section>
+
+<footer class="doc-foot">
+  コンパイラ／BNF記法と構文木 — 要点と動く例<br>
+  弓削商船高等専門学校 情報工学科 5年 後期 ― 担当: 瀬尾敦生
+</footer>
+
+</div>
+
+<script id="logic">
+// Pure functions only: no DOM access. CHECKS at the bottom compare them with
+// values stated in the main page.
+
+const OPS = ["<=", ">=", "==", "!=", "+", "-", "*", "/", "^", "(", ")", ",", "<", ">", "="];
+
+/** Split source text into tokens. Each token keeps its character span. */
+function lex(src) {
+  const tokens = [];
+  let i = 0;
+  while (i < src.length) {
+    const rest = src.slice(i);
+    let m;
+    if (/^\s/.test(rest)) { i++; continue; }
+    if ((m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(rest))) {
+      tokens.push({ kind: "id", text: m[0], start: i, end: i + m[0].length });
+    } else if ((m = /^[0-9]+/.exec(rest))) {
+      tokens.push({ kind: "num", text: m[0], start: i, end: i + m[0].length });
+    } else {
+      const op = OPS.find((o) => rest.startsWith(o));
+      if (!op) return { tokens, error: { pos: i, ch: src[i] } };
+      tokens.push({ kind: op, text: op, start: i, end: i + op.length });
+    }
+    i = tokens[tokens.length - 1].end;
+  }
+  return { tokens, error: null };
+}
+
+const kinds = (src) => lex(src).tokens.map((t) => t.kind).join(" ");
+
+/** Build a grammar from "A -> x y | z; B -> ..." (first left side is the start symbol). */
+function grammar(text) {
+  const rules = {};
+  const order = [];
+  for (const line of text.split(/[;\n]/).map((s) => s.trim()).filter(Boolean)) {
+    const at = line.indexOf("->");
+    const lhs = line.slice(0, at).trim();
+    if (!rules[lhs]) { rules[lhs] = []; order.push(lhs); }
+    for (const alt of line.slice(at + 2).split("|")) rules[lhs].push(alt.trim().split(/\s+/));
+  }
+  const terminals = new Set();
+  for (const l of order) for (const r of rules[l]) for (const s of r) if (!rules[s]) terminals.add(s);
+  const shown = order.map((l) => `${l} → ${rules[l].map((r) => r.join(" ")).join(" | ")}`).join("\n");
+  return { start: order[0], rules, order, terminals, shown };
+}
+
+/**
+ * Every parse tree of the token list. Inner node: {sym, rhs, kids}; leaf: {sym, leaf: true, tok}.
+ * The grammars used here have no empty right sides and no unit cycles.
+ */
+function parseAll(g, toks) {
+  const memo = new Map();
+  const busy = new Set();
+  function symbol(s, i, j) {
+    if (!g.rules[s]) return j === i + 1 && toks[i].kind === s ? [{ sym: s, leaf: true, tok: toks[i] }] : [];
+    const key = `${s}|${i}|${j}`;
+    if (memo.has(key)) return memo.get(key);
+    if (busy.has(key)) return [];
+    busy.add(key);
+    const out = [];
+    for (const rhs of g.rules[s]) for (const kids of seq(rhs, 0, i, j)) out.push({ sym: s, rhs, kids });
+    busy.delete(key);
+    memo.set(key, out);
+    return out;
+  }
+  function seq(rhs, k, i, j) {
+    if (k === rhs.length) return i === j ? [[]] : [];
+    const res = [];
+    for (let m = i + 1; m <= j - (rhs.length - k - 1); m++) {
+      const first = symbol(rhs[k], i, m);
+      if (!first.length) continue;
+      const rest = seq(rhs, k + 1, m, j);
+      for (const f of first) for (const r of rest) res.push([f, ...r]);
+    }
+    return res;
+  }
+  return toks.length ? symbol(g.start, 0, toks.length) : [];
+}
+
+const isParen = (t) => !t.leaf && t.kids.length === 3 && t.kids[0].leaf && t.kids[0].sym === "(";
+const isBinary = (t) => !t.leaf && t.kids.length === 3 && t.kids[1].leaf && !isParen(t);
+
+function apply(op, a, b) {
+  switch (op) {
+    case "+": return a + b;
+    case "-": return a - b;
+    case "*": return a * b;
+    case "^": return a ** b;
+    default: return NaN;
+  }
+}
+
+/** Value of a parse tree; identifiers are looked up in env. */
+function evaluate(t, env = {}) {
+  if (t.leaf) return t.tok.kind === "num" ? Number(t.tok.text) : (env[t.tok.text] ?? NaN);
+  if (t.kids.length === 1) return evaluate(t.kids[0], env);
+  if (isParen(t)) return evaluate(t.kids[1], env);
+  if (isBinary(t)) return apply(t.kids[1].sym, evaluate(t.kids[0], env), evaluate(t.kids[2], env));
+  return NaN;
+}
+
+/** Abstract syntax tree: {label, op, kids}. Drops parentheses and single-child chains. */
+function toAst(t) {
+  if (t.leaf) return { label: t.tok.text, op: false, kids: [] };
+  if (t.kids.length === 1) return toAst(t.kids[0]);
+  if (isParen(t)) return toAst(t.kids[1]);
+  return { label: t.kids[1].sym, op: true, kids: [toAst(t.kids[0]), toAst(t.kids[2])] };
+}
+
+const astText = (a) => (a.kids.length ? `(${astText(a.kids[0])} ${a.label} ${astText(a.kids[1])})` : a.label);
+
+function countNodes(t) {
+  if (t.leaf) return { inner: 0, leaves: 1 };
+  return t.kids.map(countNodes).reduce((s, c) => ({ inner: s.inner + c.inner, leaves: s.leaves + c.leaves }), { inner: 1, leaves: 0 });
+}
+
+const astSize = (a) => 1 + a.kids.reduce((s, k) => s + astSize(k), 0);
+
+/**
+ * Derivation steps for a tree. Inner nodes are numbered in leftmost order;
+ * each step records the sentential form and which node is replaced next.
+ */
+function derivation(tree, mode) {
+  const num = new Map();
+  let c = 0;
+  (function pre(t) { if (!t.leaf) { num.set(t, ++c); t.kids.forEach(pre); } })(tree);
+  const steps = [];
+  let form = [tree];
+  for (;;) {
+    const open = form.map((n, i) => (n.leaf ? -1 : i)).filter((i) => i >= 0);
+    if (!open.length) { steps.push({ form, node: null }); break; }
+    const at = mode === "left" ? open[0] : open[open.length - 1];
+    const node = form[at];
+    steps.push({ form, at, node, num: num.get(node) });
+    form = [...form.slice(0, at), ...node.kids, ...form.slice(at + 1)];
+  }
+  return steps;
+}
+
+const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮";
+
+/** Match tokens against <呼び出し> ::= id "(" [ <式> { "," <式> } ] ")". */
+function matchCall(toks) {
+  const parts = [];
+  let i = 0;
+  const isExpr = (t) => t && (t.kind === "id" || t.kind === "num");
+  const fail = (expect) => ({ ok: false, parts, at: i, expect });
+  if (!toks[i] || toks[i].kind !== "id") return fail("id");
+  parts.push({ part: "id", cls: "" }); i++;
+  if (!toks[i] || toks[i].kind !== "(") return fail('"("');
+  parts.push({ part: '"("', cls: "" }); i++;
+  let reps = -1;
+  if (isExpr(toks[i])) {
+    parts.push({ part: "[ <式>", cls: "opt" }); i++;
+    reps = 0;
+    while (toks[i] && toks[i].kind === ",") {
+      reps++;
+      parts.push({ part: '{ ","', cls: "rep", rep: reps }); i++;
+      if (!isExpr(toks[i])) return fail("<式>");
+      parts.push({ part: "<式> }", cls: "rep", rep: reps }); i++;
+    }
+  } else if (!toks[i] || toks[i].kind !== ")") {
+    return fail('<式> か ")"');
+  }
+  if (!toks[i] || toks[i].kind !== ")") return fail('"," か ")"');
+  parts.push({ part: reps < 0 ? '")"　[ ] は省略' : '] ")"', cls: "" }); i++;
+  if (i < toks.length) return fail("列の終わり");
+  return { ok: true, parts, reps };
+}
+
+const G = grammar("E -> E + E | E * E | ( E ) | id");
+
+const CHECKS = [
+  {
+    source: "確認問題 2-1",
+    quote: "終端記号の列は id <= num となる",
+    actual: () => kinds("x1 <= 25"),
+    expected: "id <= num",
+  },
+  {
+    source: "図 2-2",
+    quote: "ソースコード x1 = 42 + y が終端記号の列 id = num + id になるまで",
+    actual: () => kinds("x1 = 42 + y"),
+    expected: "id = num + id",
+  },
+  {
+    source: "確認問題 3-2",
+    quote: "<呼び出し> に当てはまらないトークン列はどれか",
+    actual: () => ["id ( )", "id ( id )", "id ( id , id , id )", "id ( id , )"].map((s) => matchCall(lex(s).tokens).ok).join(" "),
+    expected: "true true true false",
+  },
+  {
+    source: "図 3-1",
+    quote: "引数が三つなら、二つ目の選択肢を二回、一つ目の選択肢を一回適用する",
+    actual: () => matchCall(lex("id ( id , id , id )").tokens).reps,
+    expected: 2,
+  },
+  {
+    source: "確認問題 4-1",
+    quote: "から導出できないトークン列はどれか",
+    actual: () => ["id", "( ( id ) )", "id ( id )", "id * id + id"].map((s) => parseAll(G, lex(s).tokens).length > 0).join(" "),
+    expected: "true true false true",
+  },
+  {
+    source: "4 節（最左導出）",
+    quote: "E ⇒ E + E ⇒ id + E ⇒ id + E * E ⇒ id + id * E ⇒ id + id * id",
+    actual: () => derivation(sec4Tree(), "left").map((s) => s.form.map((n) => n.sym).join(" ")).join(" ⇒ "),
+    expected: "E ⇒ E + E ⇒ id + E ⇒ id + E * E ⇒ id + id * E ⇒ id + id * id",
+  },
+  {
+    source: "図 4-2",
+    quote: "それが ①③⑤④② の順に現れる",
+    actual: () => derivation(sec4Tree(), "right").filter((s) => s.node).map((s) => CIRCLED[s.num - 1]).join(""),
+    expected: "①③⑤④②",
+  },
+  {
+    source: "確認問題 5-2",
+    quote: "図 5-2 の構文木では規則を 6 回適用しているが、葉は 7 個である",
+    actual: () => { const c = countNodes(parseAll(G, lex("(a + b) * c").tokens)[0]); return `${c.inner} ${c.leaves}`; },
+    expected: "6 7",
+  },
+  {
+    source: "確認問題 5-1",
+    quote: "抽象構文木は同じであり、構文木は異なる",
+    actual: () => {
+      const [t1] = parseAll(G, lex("(a + b) * c").tokens);
+      const [t2] = parseAll(G, lex("((a + b)) * c").tokens);
+      return `${astText(toAst(t1)) === astText(toAst(t2))} ${countNodes(t1).inner === countNodes(t2).inner}`;
+    },
+    expected: "true false",
+  },
+  {
+    source: "図 6-1",
+    quote: "文法 G は a + b * c に二つの構文木を与える",
+    actual: () => parseAll(G, lex("a + b * c").tokens).length,
+    expected: 2,
+  },
+  {
+    source: "確認問題 6-2",
+    quote: "前者は (10 - 4) - 3 = 3、後者は 10 - (4 - 3) = 9 である",
+    actual: () => parseAll(grammar("E -> E - E | id"), lex("a - b - c").tokens)
+      .map((t) => evaluate(t, { a: 10, b: 4, c: 3 })).sort((x, y) => x - y).join(" "),
+    expected: "3 9",
+  },
+  {
+    source: "確認問題 7-1",
+    quote: "したがって構文木は (2 ^ (3 ^ 2)) + 1 を表し、2 ^ 9 + 1 = 513 となる",
+    actual: () => {
+      const ts = parseAll(grammar("E -> E + T | T; T -> F ^ T | F; F -> ( E ) | num"), lex("2 ^ 3 ^ 2 + 1").tokens);
+      return `${ts.length} ${evaluate(ts[0])}`;
+    },
+    expected: "1 513",
+  },
+  {
+    source: "確認問題 7-2",
+    quote: "a - b - c を必ず (a - b) - c と読ませ、かつ a - b - c を文として含む規則はどれか",
+    actual: () => ["E -> T - E | T", "E -> E - E | T", "E -> E - T | T", "E -> T - T | T"].map((r) => {
+      const ts = parseAll(grammar(`${r}; T -> id`), lex("a - b - c").tokens);
+      return ts.length === 1 ? astText(toAst(ts[0])) : String(ts.length);
+    }).join(" / "),
+    expected: "(a - (b - c)) / 2 / ((a - b) - c) / 0",
+  },
+];
+
+/** The tree of figure 4-1: + at the root, * under its right E. */
+function sec4Tree() {
+  return parseAll(G, lex("id + id * id").tokens).find((t) => t.kids[1].sym === "+");
+}
+
+function runChecks() {
+  return CHECKS.map((c) => {
+    let actual;
+    try { actual = c.actual(); } catch (e) { actual = `error: ${e.message}`; }
+    return { ...c, actual, ok: actual === c.expected };
+  });
+}
+</script>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const MAX_TOKENS = 13;
+  // Figures are drawn in px units and enlarged to sit with the 20pt body text.
+  const SCALE = 1.3;
+
+  /** Wire preset chips inside a demo to its text input. */
+  function presets(scope, input, onChange) {
+    scope.querySelectorAll("button.chip[data-v]").forEach((b) => {
+      b.addEventListener("click", () => { input.value = b.dataset.v; onChange(true); });
+    });
+    input.addEventListener("input", () => onChange(false));
+  }
+
+  // ---------- tree drawing ----------
+
+  /** Generic view node: {label, kind: 'nt'|'t'|'op', kids, src}. */
+  function cstView(t, leafLabel) {
+    if (t.leaf) return { label: leafLabel(t), kind: "t", kids: [], src: t };
+    return { label: t.sym, kind: "nt", kids: t.kids.map((k) => cstView(k, leafLabel)), src: t };
+  }
+  function astView(a) {
+    return { label: a.label, kind: a.op ? "op" : "t", kids: a.kids.map(astView), src: a };
+  }
+
+  /**
+   * SVG for a view tree. opt.visible(src), opt.hl(src), opt.note(src) act on the
+   * original nodes; opt.bottomLeaves aligns leaves on the last row.
+   */
+  function drawTree(view, opt = {}) {
+    const DX = 46, DY = 50, PAD = 22, NH = 26;
+    const all = [];
+    let leaves = 0, maxD = 0;
+    (function walk(n, d) {
+      n.d = d; maxD = Math.max(maxD, d); all.push(n);
+      if (!n.kids.length) n.x = PAD + leaves++ * DX + DX / 2;
+      else { n.kids.forEach((k) => walk(k, d + 1)); n.x = (n.kids[0].x + n.kids[n.kids.length - 1].x) / 2; }
+    })(view, 0);
+    for (const n of all) n.y = PAD + 6 + (opt.bottomLeaves && !n.kids.length ? maxD : n.d) * DY;
+    const W = leaves * DX + PAD * 2 + 30;
+    const H = maxD * DY + PAD * 2 + 12;
+    const vis = (n) => !opt.visible || opt.visible(n.src);
+    const anim = opt.animate && !reduced();
+    let edges = "", nodes = "";
+    for (const n of all) {
+      if (!vis(n)) continue;
+      for (const k of n.kids) {
+        if (!vis(k)) continue;
+        edges += `<line class="edge${anim ? " pop" : ""}" style="animation-delay:${k.d * 70}ms" x1="${n.x}" y1="${n.y + NH / 2}" x2="${k.x}" y2="${k.y - NH / 2}"/>`;
+      }
+      const w = Math.max(28, String(n.label).length * 9.5 + 14);
+      const cls = opt.hl && opt.hl(n.src) ? "n-hl" : `n-${n.kind}`;
+      const note = opt.note ? opt.note(n.src) : null;
+      nodes += `<g class="${anim ? "pop" : ""}" style="animation-delay:${n.d * 70}ms">`
+        + `<rect class="${cls}" x="${n.x - w / 2}" y="${n.y - NH / 2}" width="${w}" height="${NH}" rx="${n.kind === "nt" ? 4 : 13}"/>`
+        + `<text class="lab" x="${n.x}" y="${n.y + 5}">${esc(n.label)}</text>`
+        + (note ? `<text class="val" x="${n.x + w / 2 + 4}" y="${n.y - 6}">${esc(note)}</text>` : "")
+        + `</g>`;
+    }
+    const label = opt.label || "木";
+    return `<svg class="tree" width="${W * SCALE}" height="${H * SCALE}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${edges}${nodes}</svg>`;
+  }
+
+  /** Read an expression for a grammar; returns {toks} or {error}. */
+  function readExpr(src, g) {
+    const r = lex(src);
+    if (r.error) return { error: `「${r.error.ch}」はこの例の記号に無い。` };
+    if (!r.tokens.length) return { error: "式を入力する。" };
+    if (r.tokens.length > MAX_TOKENS) return { error: `この例ではトークン ${MAX_TOKENS} 個までとする。` };
+    const bad = r.tokens.find((t) => !g.terminals.has(t.kind));
+    if (bad) return { error: `「${bad.text}」（${bad.kind}）はこの文法の終端記号に無い。終端記号は ${[...g.terminals].join(" ")} である。` };
+    return { toks: r.tokens };
+  }
+
+  // ---------- section 1 ----------
+  (() => {
+    const range = $("s1-depth"), out = $("s1-depth-out"), fa = $("s1-fa"), stage = $("s1-stage"), msg = $("s1-msg");
+    const STATES = 4;
+    let timer = null;
+
+    function svg(n, cursor) {
+      const s = "(".repeat(n) + "a" + ")".repeat(n);
+      const CW = 28, PAD = 10, TOP = 6, CH = 32, RH = 34;
+      const y0 = TOP + CH + 18;
+      const W = PAD * 2 + s.length * CW;
+      const H = y0 + n * RH + 26;
+      let g = "";
+      [...s].forEach((c, i) => {
+        const cls = i === cursor ? "cur" : c === "a" ? "svg-cell-plain" : "svg-cell";
+        g += `<rect class="${cls}" x="${PAD + i * CW}" y="${TOP}" width="${CW}" height="${CH}"/>`
+          + `<text class="lab" x="${PAD + i * CW + CW / 2}" y="${TOP + 22}">${c}</text>`;
+      });
+      for (let L = 0; L <= n; L++) {
+        const x0 = PAD + (n - L) * CW + 4, x1 = PAD + (n + L + 1) * CW - 4, y = y0 + L * RH;
+        g += `<path class="svg-line" d="M${x0} ${y - 7} V${y} H${x1} V${y - 7}"/>`
+          + `<text class="rl" x="${(x0 + x1) / 2}" y="${y + 17}">${L === 0 ? "規則 1" : "規則 3"}</text>`;
+      }
+      return `<svg class="s1" width="${W * SCALE}" height="${H * SCALE}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${s} を、内側から規則 1 を 1 回、規則 3 を ${n} 回当てはめて式とみなす図">${g}</svg>`;
+    }
+
+    function drawFa(depth, err) {
+      let h = "";
+      for (let d = 0; d < STATES; d++) h += `<span class="st${d === depth && !err ? " on" : ""}" title="深さ ${d}">${d}</span>`;
+      h += `<span class="st missing${err ? " err" : ""}" title="深さ ${STATES}">${STATES}?</span>`;
+      fa.innerHTML = h;
+    }
+
+    function run() {
+      clearInterval(timer);
+      const n = Number(range.value);
+      out.value = n;
+      const s = "(".repeat(n) + "a" + ")".repeat(n);
+      const fail = n >= STATES ? STATES - 1 : -1; // index of the "(" that needs a missing state
+      const finish = () => {
+        stage.innerHTML = svg(n, -1);
+        if (fail >= 0) {
+          drawFa(-1, true);
+          msg.className = "msg err";
+          msg.textContent = `${STATES} 個目の ( を読んだところで、深さ ${STATES} を覚える状態が無い。規則のほうは、規則 3 を ${n} 回重ねれば足りる。`;
+        } else {
+          drawFa(0, false);
+          msg.className = "msg";
+          msg.textContent = `読み終えて深さ 0 に戻り、括弧は対応している。規則のほうは、規則 1 を 1 回、規則 3 を ${n} 回当てはめた。`;
+        }
+      };
+      if (reduced()) { finish(); return; }
+      let i = 0, depth = 0;
+      msg.className = "msg"; msg.textContent = "読んでいる…";
+      drawFa(0, false);
+      stage.innerHTML = svg(n, 0);
+      timer = setInterval(() => {
+        if (i >= s.length || (fail >= 0 && i > fail)) { clearInterval(timer); finish(); return; }
+        depth += s[i] === "(" ? 1 : s[i] === ")" ? -1 : 0;
+        stage.innerHTML = svg(n, i);
+        if (fail >= 0 && i === fail) drawFa(-1, true); else drawFa(depth, false);
+        i++;
+      }, 320);
+    }
+    range.addEventListener("input", run);
+    run();
+  })();
+
+  // ---------- section 2 ----------
+  (() => {
+    const input = $("s2-in"), stage = $("s2-stage"), msg = $("s2-msg");
+    $("s2-grammar").textContent = G.shown;
+    function render() {
+      const src = input.value;
+      const r = lex(src);
+      const n = src.length;
+      if (!n) { stage.innerHTML = ""; msg.textContent = ""; return; }
+      let h = `<div class="lexgrid" style="grid-template-columns:auto repeat(${n}, minmax(1.3em, auto))">`;
+      h += `<div class="rowlbl" style="grid-row:1">文字</div>`;
+      [...src].forEach((c, i) => {
+        const bad = r.error && r.error.pos === i;
+        h += `<div class="c${/\s/.test(c) ? " space" : ""}${bad ? " bad" : ""}" style="grid-row:1;grid-column:${i + 2}">${/\s/.test(c) ? "&nbsp;" : esc(c)}</div>`;
+      });
+      h += `<div class="rowlbl" style="grid-row:2">トークン</div><div class="rowlbl" style="grid-row:3">終端記号</div><div class="rowlbl" style="grid-row:4"></div>`;
+      for (const t of r.tokens) {
+        const col = `grid-column:${t.start + 2} / ${t.end + 2}`;
+        h += `<div class="c tok" style="grid-row:2;${col}">${esc(t.text)}</div>`;
+        h += `<div class="c kind" style="grid-row:3;${col}">${esc(t.kind)}</div>`;
+        const info = t.kind === "id" ? `綴り ${t.text}` : t.kind === "num" ? `値 ${t.text}` : "";
+        if (info) h += `<div class="c info" style="grid-row:4;${col}">${esc(info)}</div>`;
+      }
+      h += "</div>";
+      stage.innerHTML = h;
+      if (r.error) { msg.className = "msg err"; msg.textContent = `「${r.error.ch}」はこの例の字句解析が知らない文字である。`; }
+      else { msg.className = "msg"; msg.textContent = `文法が受け取る列: ${r.tokens.map((t) => t.kind).join(" ")}`; }
+    }
+    presets(input.closest(".demo"), input, render);
+    render();
+  })();
+
+  // ---------- section 3 ----------
+  (() => {
+    const input = $("s3-in"), stage = $("s3-stage"), msg = $("s3-msg");
+    function render() {
+      const r = lex(input.value);
+      if (r.error) { stage.innerHTML = ""; msg.className = "msg err"; msg.textContent = `「${r.error.ch}」はこの例の記号に無い。`; return; }
+      const toks = r.tokens;
+      const m = matchCall(toks);
+      const cols = Math.max(toks.length, m.ok ? 0 : m.at + 1);
+      let h = `<div class="callgrid" style="grid-template-columns:repeat(${cols}, minmax(3.4em, auto))">`;
+      for (let i = 0; i < cols; i++) {
+        const p = m.parts[i];
+        const t = toks[i];
+        const bad = !m.ok && i === m.at;
+        const cls = bad ? "bad" : p ? p.cls : "";
+        h += `<div class="c ${cls}" style="grid-row:1;grid-column:${i + 1}">${t ? esc(t.text) : "（終わり）"}</div>`;
+        h += `<div class="part" style="grid-row:2;grid-column:${i + 1}">${p ? esc(p.part) : bad ? "×" : ""}</div>`;
+      }
+      for (let i = 0; i < m.parts.length; i++) {
+        const p = m.parts[i];
+        if (p.rep && p.part.startsWith("{")) {
+          h += `<div class="grp" style="grid-row:3;grid-column:${i + 1} / ${i + 3}">{ } ${p.rep} 回目</div>`;
+        }
+      }
+      h += "</div>";
+      stage.innerHTML = h;
+      if (m.ok) {
+        msg.className = "msg";
+        msg.textContent = m.reps < 0
+          ? "当てはまる（[ ] を省いた、引数の無い呼び出し）。BNF では <呼び出し> ::= id ( ) に当たる。"
+          : `当てはまる（{ } を ${m.reps} 回）。BNF では <引数並び> ::= <引数並び> , <式> を ${m.reps} 回、<引数並び> ::= <式> を 1 回当てはめた形に当たる。`;
+      } else {
+        msg.className = "msg err";
+        const where = toks[m.at] ? `「${toks[m.at].text}」の位置` : "列の終わり";
+        msg.textContent = `当てはまらない。${where}には ${m.expect} が来なければならない。`;
+      }
+    }
+    presets(input.closest(".demo"), input, render);
+    render();
+  })();
+
+  // ---------- section 4 ----------
+  (() => {
+    const tree = sec4Tree();
+    const formsEl = $("s4-forms"), treeEl = $("s4-tree");
+    const bL = $("s4-left"), bR = $("s4-right"), bPrev = $("s4-prev"), bNext = $("s4-next");
+    let mode = "left", step = 0, steps = derivation(tree, mode);
+    const leftNum = new Map(derivation(tree, "left").filter((s) => s.node).map((s) => [s.node, s.num]));
+
+    function render(animate) {
+      let h = "";
+      for (let s = 0; s <= step; s++) {
+        const st = steps[s];
+        const syms = st.form.map((n, i) => {
+          const hl = s === step && st.node && i === st.at;
+          return `<span class="sym${n.leaf ? "" : " nt"}${hl ? " hl" : ""}">${esc(n.sym)}</span>`;
+        }).join("");
+        const tail = st.node
+          ? (s === step ? `<span class="rule">${CIRCLED[st.num - 1]} ${esc(st.node.sym)} → ${esc(st.node.rhs.join(" "))}</span>` : `<span class="rule" style="color:var(--c-muted)">${CIRCLED[st.num - 1]}</span>`)
+          : `<span class="done">文になった</span>`;
+        h += `<li><span class="arrow">${s ? "⇒" : ""}</span>${syms}${tail}</li>`;
+      }
+      formsEl.innerHTML = h;
+      const expandedBefore = new Set(steps.slice(0, step).map((s) => s.node));
+      const parent = new Map();
+      (function link(t) { if (!t.leaf) t.kids.forEach((k) => { parent.set(k, t); link(k); }); })(tree);
+      const view = cstView(tree, (t) => t.sym);
+      const cur = steps[step].node;
+      treeEl.innerHTML = drawTree(view, {
+        bottomLeaves: true,
+        visible: (t) => t === tree || expandedBefore.has(parent.get(t)),
+        hl: (t) => t === cur,
+        note: (t) => (expandedBefore.has(t) ? CIRCLED[leftNum.get(t) - 1] : null),
+        animate,
+        label: `id + id * id の構文木。${step} 段目まで置き換えた状態`,
+      });
+      bPrev.disabled = step === 0;
+      bNext.disabled = step === steps.length - 1;
+    }
+    function setMode(m) {
+      mode = m; steps = derivation(tree, mode); step = 0;
+      bL.setAttribute("aria-pressed", String(m === "left"));
+      bR.setAttribute("aria-pressed", String(m === "right"));
+      render(false);
+    }
+    bL.addEventListener("click", () => setMode("left"));
+    bR.addEventListener("click", () => setMode("right"));
+    bNext.addEventListener("click", () => { if (step < steps.length - 1) { step++; render(false); } });
+    bPrev.addEventListener("click", () => { if (step > 0) { step--; render(false); } });
+    render(false);
+  })();
+
+  // ---------- section 5 ----------
+  (() => {
+    const input = $("s5-in"), stage = $("s5-stage"), msg = $("s5-msg");
+    function render(animate) {
+      const r = readExpr(input.value, G);
+      if (r.error) { stage.innerHTML = ""; msg.className = "msg err"; msg.textContent = r.error; return; }
+      const trees = parseAll(G, r.toks);
+      if (!trees.length) { stage.innerHTML = ""; msg.className = "msg err"; msg.textContent = "文法 G ではこの列を導出できない。"; return; }
+      const t = trees[0];
+      const c = countNodes(t);
+      const ast = toAst(t);
+      stage.innerHTML =
+        `<figure><div class="stage">${drawTree(cstView(t, (l) => l.tok.text), { bottomLeaves: true, animate, label: "構文木" })}</div>`
+        + `<figcaption>構文木：節点 ${c.inner + c.leaves} 個（規則の適用 ${c.inner} 回、葉 ${c.leaves} 個）</figcaption></figure>`
+        + `<figure><div class="stage">${drawTree(astView(ast), { animate, label: "抽象構文木" })}</div>`
+        + `<figcaption>抽象構文木：節点 ${astSize(ast)} 個</figcaption></figure>`;
+      msg.className = "msg";
+      msg.textContent = trees.length > 1 ? `文法 G ではこの式に構文木が ${trees.length} 個ある（6 節）。ここでは 1 個目を示す。` : "";
+    }
+    presets(input.closest(".demo"), input, render);
+    render(false);
+  })();
+
+  // ---------- sections 6 and 7: tree explorer ----------
+  function explorer(root, cfg) {
+    let gi = 0, ti = 0;
+    const grammarChips = cfg.grammars.length > 1
+      ? `<div class="controls" role="group" aria-label="文法">${cfg.grammars.map((g, i) => `<button class="chip" data-g="${i}" aria-pressed="${i === 0}">${esc(g.name)}</button>`).join("")}</div>`
+      : "";
+    root.innerHTML = grammarChips
+      + `<p class="grammar"></p><p class="note-src"></p>`
+      + `<div class="controls"><input class="expr" aria-label="式" value="${esc(cfg.presets[0])}" spellcheck="false" autocomplete="off">`
+      + cfg.presets.map((p) => `<button class="chip" data-v="${esc(p)}">${esc(p)}</button>`).join("") + `</div>`
+      + `<p class="result" aria-live="polite"></p>`
+      + `<div class="controls nav"><button class="chip prev">◀ 前の木</button><span class="lbl idx"></span><button class="chip next">次の木 ▶</button></div>`
+      + `<div class="stage tv"></div>`;
+    const q = (s) => root.querySelector(s);
+    const input = q("input"), gEl = q(".grammar"), srcEl = q(".note-src"), res = q(".result"), nav = q(".nav"), tv = q(".tv");
+    let trees = [];
+
+    function draw(animate) {
+      nav.style.display = trees.length > 1 ? "" : "none";
+      if (!trees.length) { tv.innerHTML = ""; return; }
+      q(".idx").textContent = `木 ${ti + 1} / ${trees.length}`;
+      const t = trees[ti];
+      // the operator applied last: first binary node down the single-child chain
+      let top = t;
+      while (!top.leaf && !isBinary(top) && top.kids.length === 1) top = top.kids[0];
+      if (isParen(top)) top = null;
+      const lastOp = top && isBinary(top) ? top.kids[1] : null;
+      tv.innerHTML = drawTree(cstView(t, (l) => l.tok.text), {
+        bottomLeaves: true, animate,
+        hl: (n) => n === lastOp,
+        note: (n) => (!n.leaf && isBinary(n) ? `=${evaluate(n)}` : null),
+        label: `構文木 ${ti + 1}。結果は ${evaluate(t)}`,
+      });
+    }
+    function render(animate) {
+      const g = cfg.grammars[gi];
+      gEl.textContent = g.g.shown;
+      srcEl.textContent = g.note || "";
+      const r = readExpr(input.value, g.g);
+      ti = 0;
+      if (r.error) { trees = []; res.innerHTML = `<span class="msg err">${esc(r.error)}</span>`; draw(); return; }
+      trees = parseAll(g.g, r.toks);
+      if (!trees.length) { res.innerHTML = `<span class="msg err">この文法ではこの列を導出できない。</span>`; draw(); return; }
+      const vals = trees.map((t) => evaluate(t));
+      if (trees.length === 1) res.innerHTML = `構文木は 1 個。結果は <b>${vals[0]}</b>`;
+      else {
+        const distinct = [...new Set(vals)].sort((a, b) => a - b);
+        res.innerHTML = `構文木は <b>${trees.length} 個</b>。結果は ${distinct.map((v) => `<b>${v}</b>`).join("、")}`
+          + (distinct.length === 1 ? "（木は違うが結果は一致）" : "");
+      }
+      draw(animate);
+    }
+    root.querySelectorAll("button[data-g]").forEach((b) => b.addEventListener("click", () => {
+      gi = Number(b.dataset.g);
+      root.querySelectorAll("button[data-g]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      render(true);
+    }));
+    presets(root, input, render);
+    q(".prev").addEventListener("click", () => { ti = (ti + trees.length - 1) % trees.length; draw(true); });
+    q(".next").addEventListener("click", () => { ti = (ti + 1) % trees.length; draw(true); });
+    render(false);
+  }
+
+  explorer($("s6-ex"), {
+    grammars: [{
+      name: "あいまいな文法",
+      g: grammar("E -> E + E | E - E | E * E | ( E ) | num"),
+      note: "文法 G に - を加え、id の代わりに数 num を置いたもの（このページで加えた文法）。",
+    }],
+    presets: ["10 - 4 - 3", "2 + 3 * 4", "1 + 2 + 3"],
+  });
+
+  explorer($("s7-ex"), {
+    grammars: [
+      {
+        name: "段を分けた文法",
+        g: grammar("E -> E + T | E - T | T; T -> T * P | P; P -> F ^ P | F; F -> ( E ) | num"),
+        note: "+ - は E、* は T、^ は P の段。E と T は左再帰、P は右再帰。",
+      },
+      {
+        name: "再帰の向きを逆にした文法",
+        g: grammar("E -> T + E | T - E | T; T -> P * T | P; P -> P ^ F | F; F -> ( E ) | num"),
+        note: "段は同じで、E と T を右再帰、P を左再帰にしたもの（このページで加えた文法）。",
+      },
+      {
+        name: "段の上下を入れ替えた文法",
+        g: grammar("E -> E * T | T; T -> T + P | T - P | P; P -> F ^ P | F; F -> ( E ) | num"),
+        note: "* を上の段 E、+ - を下の段 T に置いたもの（このページで加えた文法）。",
+      },
+    ],
+    presets: ["2 + 3 * 4", "10 - 4 - 3", "2 ^ 3 ^ 2 + 1"],
+  });
+
+  // ---------- #check ----------
+  if (location.hash === "#check") {
+    const rows = runChecks();
+    const ok = rows.filter((r) => r.ok).length;
+    $("check-area").innerHTML = `<section><h2>照合（${ok} / ${rows.length} 一致）</h2><div class="table-scroll"><table class="check">`
+      + `<tr><th>出典</th><th>結果</th><th>期待</th><th>実際</th></tr>`
+      + rows.map((r) => `<tr><td>${esc(r.source)}</td><td class="${r.ok ? "ok" : "ng"}">${r.ok ? "一致" : "不一致"}</td><td>${esc(r.expected)}</td><td>${esc(r.actual)}</td></tr>`).join("")
+      + `</table></div></section>`;
+  }
+})();
+</script>
+</body>
+</html>
