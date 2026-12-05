@@ -10,7 +10,7 @@
 - `class-syllabus-parse`: ファイル出力なし。`output/` 配下の glob 探索のみ
 - `class-test`: テスト関連ファイルの出力先
 - `class-material`: 解説ページ（HTML）と共通アセットの出力先。`tests/` 配下を読み取り参照する
-- `class-keypoints`: 要点ページ（HTML）の出力先。解説ページを読み取り、目次の後に要点ページへのリンクを加える
+- `class-keypoints`: 要点ページ（HTML）の出力先。解説ページを読み取り、解説ページと要点ページの冒頭に互いへのリンクを置く
 
 ---
 
