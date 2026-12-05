@@ -1,0 +1,1245 @@
+<!DOCTYPE html>
+<!--
+  Companion page to class12-13_リバーシプログラム開発.html.
+
+  Purpose: each section states its point first, lets the reader move one example on the
+  same 8x8 reversi board, then closes with one line. The board is held exactly as the parent
+  page holds it (10x10 with walls, index = row * 10 + col, empty 0 / black 1 / white -1 /
+  wall 2), and every position is a position from a figure of the parent page. Repeated
+  judgements use one sentence each: "相手の石が 1 個以上続き、その直後に自分の石があれば、
+  間の石を返せる", "期待する結果を先に決めておき、実装の結果と照合する", "値はその局面の
+  手番の側から見た値で、親へ渡すときに符号を反転する", "選ぶ手と値は変えずに、調べる局面の
+  数だけを減らす". Open the page with #check to compare the logic with the parent page.
+
+  Not in the parent page (labelled on screen where shown):
+    - Section 1: the "parts to suspect" count as parts are checked one by one.
+    - Section 2: the stones of the initial position drawn on the 10x10 index grid, and the
+      walk from index 55 by offsets.
+    - Section 4: the record is pushed and popped one square per step.
+    - Section 5: the three faulty implementations (built from the "detectable error" column
+      of table 5-1) and every result they give, including their node counts.
+    - Section 6: the per-node values along each line of figure 6-3 (side to move, sign flips).
+    - Section 7: the circled order numbers on the tree.
+    - Section 8: the per-stone labels on figure 8-2 (counts, or the weights of figure 8-1).
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="parent-material" content="class12-13_リバーシプログラム開発.html">
+<title>リバーシプログラム開発 — 要点と動く例 | アルゴリズム</title>
+<link rel="icon" href="assets/kousho.svg">
+<link rel="stylesheet" href="assets/material.css">
+<style>
+:root { --c-board: #3b7f56; --c-board-line: #2c6343; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --c-board: #2b5f40; --c-board-line: #1d4630; } }
+:root[data-theme="dark"] { --c-board: #2b5f40; --c-board-line: #1d4630; }
+
+.point { margin: 0.4rem 0 1rem; padding: 0.6rem 0.9rem; border-left: 5px solid var(--c-warn); background: var(--c-warn-soft); line-height: 1.7; }
+.point .label, .xp .label { display: block; font-size: 0.75rem; font-weight: bold; color: var(--c-warn); }
+.point p { margin: 0.3rem 0; }
+.xp { margin: 1rem 0; padding: 0.6rem 0.7rem; border: 1px solid var(--c-line); border-radius: 8px; background: var(--c-bg); }
+.xp .label { color: var(--c-accent); }
+.xp .how { margin: 0.1rem 0 0.5rem; font-size: 0.8rem; }
+.xp-row { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; margin: 0.4rem 0; }
+.xp-btn { font: inherit; font-size: 0.75rem; min-height: 2.2rem; padding: 0.2rem 0.8rem; border: 1px solid var(--c-accent); border-radius: 6px; background: var(--c-surface); color: var(--c-text); cursor: pointer; }
+.xp-btn[aria-pressed="true"] { background: var(--c-accent); color: var(--c-surface); }
+.xp-btn:disabled { opacity: 0.4; cursor: default; }
+.xp-btn:focus-visible, .xp input:focus-visible { outline: 3px solid var(--c-warn); outline-offset: 2px; }
+.xp label { font-size: 0.8rem; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.xp input[type="range"] { width: 8rem; }
+.xp-status { margin: 0.5rem 0 0; padding: 0.45rem 0.7rem; border-radius: 6px; background: var(--c-code-bg); font-size: 0.8rem; line-height: 1.6; }
+.xp-side { flex: 1 1 12rem; min-width: 0; font-size: 0.8rem; }
+.xp-side p { margin: 0.2rem 0; }
+.xp-cols { display: flex; flex-wrap: wrap; gap: 0.8rem 1.2rem; align-items: flex-start; }
+.mark-note { font-size: 0.7rem; color: var(--c-muted); margin: 0.3rem 0 0; }
+.big { font-weight: bold; font-variant-numeric: tabular-nums; }
+.takeaway { margin: 1rem 0 0.3rem; padding: 0.4rem 0.8rem; border-left: 3px solid var(--c-accent); font-size: 0.9rem; }
+.more { font-size: 0.75rem; text-align: right; margin: 0.3rem 0 0; }
+.lead { font-size: 0.95rem; }
+.flow { display: flex; flex-wrap: wrap; gap: 0.3rem 0.4rem; align-items: center; font-size: 0.72rem; margin: 0.8rem 0 0; padding: 0; list-style: none; }
+.flow li { margin: 0; }
+.flow a { display: inline-block; padding: 0.1rem 0.55rem; border: 1px solid var(--c-accent); border-radius: 1rem; text-decoration: none; }
+.flow .arrow { color: var(--c-muted); }
+.flow .grp { font-weight: bold; color: var(--c-muted); }
+
+/* Figures keep their text at 14px or more: on narrow screens they scroll inside their frame. */
+.fig-scroll { overflow-x: auto; margin: 0.4rem 0 0; }
+.fig-scroll svg { display: block; height: auto; margin: 0; }
+.t15 { fill: var(--c-text); font-size: 15px; font-family: inherit; text-anchor: middle; }
+.t14 { fill: var(--c-muted); font-size: 14px; font-family: inherit; text-anchor: middle; }
+.t14b { fill: var(--c-text); font-size: 14px; font-weight: bold; font-family: inherit; text-anchor: middle; }
+.t-faint { fill: var(--c-muted); opacity: 0.75; }
+.t-halo { paint-order: stroke; stroke: var(--c-bg); stroke-width: 5px; stroke-linejoin: round; }
+.n-ok { fill: var(--c-quiz-soft); stroke: var(--c-quiz); stroke-width: 2; }
+.n-dash { stroke-dasharray: 6 4; }
+
+/* Board: the same look in every section. Stones keep fixed colours in both themes. */
+.board { display: grid; grid-template-columns: 1.1rem repeat(8, 1fr); width: min(100%, 15rem); font-size: 0.55rem; line-height: 1; user-select: none; }
+.board .coord { display: flex; align-items: center; justify-content: center; color: var(--c-muted); aspect-ratio: auto; padding: 0.15rem 0; }
+.sq { position: relative; aspect-ratio: 1; background: var(--c-board); border: 1px solid var(--c-board-line); display: flex; align-items: center; justify-content: center; }
+.stone { width: 82%; height: 82%; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; transition: background-color 0.25s; }
+.stone.b { background: #1b1b1a; color: #fff; border: 1px solid #666; }
+.stone.w { background: #f6f6f2; color: #1b1b1a; border: 1px solid #888; }
+.stone.ghost { opacity: 0.6; outline: 2px dashed #f0c040; outline-offset: 1px; }
+.sq .lab { color: #fff; font-weight: bold; }
+.sq.m-focus { box-shadow: inset 0 0 0 3px #f0c040; }
+.sq.m-scan { box-shadow: inset 0 0 0 3px #9fd3ff; }
+.sq.m-stop { box-shadow: inset 0 0 0 3px #ffffff; }
+.sq.m-flip { box-shadow: inset 0 0 0 4px #ff9f43; }
+.sq.m-bad { box-shadow: inset 0 0 0 4px #ff5c5c; }
+.sq .dot { width: 50%; height: 50%; border-radius: 50%; border: 4px solid #f0c040; }
+.sq .dot.bad { border-color: #ff5c5c; }
+
+/* Section 2: the 10x10 array with indices. */
+.grid10 { display: grid; grid-template-columns: 1rem repeat(10, 1fr); width: min(100%, 19rem); font-size: 0.55rem; line-height: 1; user-select: none; }
+.grid10 > span { display: flex; align-items: center; justify-content: center; }
+.grid10 .coord { color: var(--c-muted); padding: 0.15rem 0; }
+.grid10 .cell { aspect-ratio: 1; font-variant-numeric: tabular-nums; }
+.grid10 .in { background: var(--c-board); border: 1px solid var(--c-board-line); color: #fff; }
+.grid10 .wall { border: 1px dashed var(--c-muted); color: var(--c-muted); background: var(--c-surface); }
+.grid10 .in .stone { width: 86%; height: 86%; font-weight: normal; }
+.grid10 .cell.m-focus { box-shadow: inset 0 0 0 3px #f0c040; }
+.grid10 .wall.m-focus { box-shadow: inset 0 0 0 3px var(--c-warn); color: var(--c-text); font-weight: bold; }
+.grid10 .cell.m-path { box-shadow: inset 0 0 0 2px #9fd3ff; }
+.pad { display: grid; grid-template-columns: repeat(3, 3.4rem); gap: 0.3rem; margin: 0.3rem 0; }
+.pad .xp-btn { padding: 0.1rem; line-height: 1.2; font-size: 0.7rem; }
+.pad .xp-btn small { display: block; font-size: 0.55rem; }
+.pad .center { display: flex; align-items: center; justify-content: center; font-family: monospace; font-size: 0.8rem; border: 1px dashed var(--c-line); border-radius: 6px; }
+
+/* Section 3 / 4 side lists. */
+.dirlist { list-style: none; padding: 0; margin: 0.2rem 0; font-size: 0.72rem; line-height: 1.5; }
+.dirlist li { margin: 0.1rem 0; }
+.dirlist li.cur { font-weight: bold; }
+.dirlist .res-ok { color: var(--c-quiz); font-weight: bold; }
+.stack { list-style: none; padding: 0; margin: 0.3rem 0; font-size: 0.72rem; width: 11rem; max-width: 100%; }
+.stack li { border: 2px solid var(--c-accent); border-top-width: 0; padding: 0.15rem 0.5rem; background: var(--c-accent-soft); }
+.stack li:first-child { border-top-width: 2px; }
+.stack li.top { background: var(--c-warn-soft); border-color: var(--c-warn); }
+.stack li.empty { border-style: dashed; color: var(--c-muted); background: none; }
+.stack-cap { font-size: 0.7rem; color: var(--c-muted); margin: 0.2rem 0 0; }
+
+/* Section 5 table. */
+.case-table { font-size: 0.7rem; }
+.case-table td.ok { color: var(--c-quiz); font-weight: bold; white-space: nowrap; }
+.case-table td.ng { color: var(--c-warn); font-weight: bold; white-space: nowrap; }
+.case-table tr.ng-row td { background: var(--c-warn-soft); }
+.impl-group { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+
+/* Section 8 sums. */
+.sum { font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.sum p { margin: 0.15rem 0; }
+
+.stages { margin: 0.4rem 0 0; padding-left: 1.6rem; font-size: 0.8rem; }
+.stages li { margin: 0.25rem 0; }
+.check-table { font-size: 0.65rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .stone { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc-head">
+  <p class="eyebrow"><img class="crest" src="assets/kousho.svg" alt="" aria-hidden="true">弓削商船高等専門学校 情報工学科 3年 後期<br>
+  アルゴリズム</p>
+  <h1>リバーシプログラム開発 — 要点と動く例</h1>
+  <p class="doc-meta">担当: 瀬尾 敦生 ／ 2026年度</p>
+</header>
+
+<div class="note">
+  <span class="label">解説ページ</span>
+  <p>
+    各節の詳しい説明・擬似コード・確認問題は、解説ページ「<a href="class12-13_リバーシプログラム開発.html">リバーシプログラム開発（盤面管理・合法手生成・探索・評価関数）</a>」にある。
+  </p>
+</div>
+
+<div id="check-result"></div>
+
+<section id="s0">
+  <h2>この回の話</h2>
+  <div class="point">
+    <span class="label">一言で</span>
+    <p>
+      リバーシの CPU を部品に分け、依存される側から順に作る。部品ごとに、<strong>期待する結果を先に決めておき、実装の結果と照合する</strong>。
+      盤面処理（盤面表現・合法手生成・着手と取り消し）を固めてから、思考ロジック（探索・評価関数）に進む。
+    </p>
+  </div>
+  <p class="lead">
+    各節は、要点を先に書き、動く例で確かめ、例から分かることを一行で締める。
+    例はすべて 8×8 のリバーシ盤の上で動かし、局面は解説ページの図のものを使う。黒の手番から始める。
+  </p>
+  <ol class="flow">
+    <li><a href="#s1">部品に分ける</a></li><li class="arrow">→</li>
+    <li class="grp">盤面処理:</li>
+    <li><a href="#s2">盤面表現</a></li><li class="arrow">→</li>
+    <li><a href="#s3">合法手</a></li><li class="arrow">→</li>
+    <li><a href="#s4">着手と取り消し</a></li><li class="arrow">→</li>
+    <li><a href="#s5">検証</a></li><li class="arrow">→</li>
+    <li class="grp">思考ロジック:</li>
+    <li><a href="#s6">ミニマックス法</a></li><li class="arrow">→</li>
+    <li><a href="#s7">αβ枝刈り</a></li><li class="arrow">→</li>
+    <li><a href="#s8">評価関数</a></li><li class="arrow">→</li>
+    <li><a href="#s9">進め方と提出物</a></li>
+  </ol>
+</section>
+
+<!-- ============ 1 ============ -->
+<section id="s1">
+  <h2><span class="num">1</span>CPU が一手を選ぶまでの部品</h2>
+  <div class="point">
+    <span class="label">要点</span>
+    <p>
+      CPU は、盤面表現・合法手生成・着手と取り消し・探索・評価関数の部品からなる。部品は依存される側から順に作り、
+      作るたびに、期待する結果を先に決めておき、実装の結果と照合する。
+      下の部品を確かめておけば、CPU がおかしな手を打ったとき、疑う範囲を確かめていない部品に絞れる。
+    </p>
+  </div>
+  <div class="xp">
+    <span class="label">動かしてみる</span>
+    <p class="how">「次の部品を確かめる」で、盤面処理の部品を依存される側から 1 つずつ確かめる。</p>
+    <div class="xp-row">
+      <button type="button" class="xp-btn" id="s1-next">次の部品を確かめる</button>
+      <button type="button" class="xp-btn" id="s1-reset">最初から</button>
+    </div>
+    <div class="fig-scroll">
+      <svg id="s1-svg" viewBox="0 0 540 214" style="min-width:540px; max-width:972px; width:100%" role="img" aria-label="部品の依存関係の図。盤面表現、合法手生成、着手・取り消し、探索が左から右へ矢印で並び、評価関数が下から探索へ矢印で接続する。各部品に、確かめ済みか疑う範囲かを記す"></svg>
+    </div>
+    <p class="xp-status" id="s1-status" aria-live="polite"></p>
+  </div>
+  <p class="takeaway">盤面処理の 3 部品は、CPU が無くても人対人の対局で確かめられる。ここを先に固めると、以降に現れた誤りを、探索と評価関数の誤りとして切り分けられる。</p>
+  <p class="more"><a href="class12-13_リバーシプログラム開発.html#s1">解説ページ §1・図 1-1</a></p>
+</section>
+
+<!-- ============ 2 ============ -->
+<section id="s2">
+  <h2><span class="num">2</span>盤面を配列で表す</h2>
+  <div class="point">
+    <span class="label">要点</span>
+    <p>
+      マスの状態は <strong>空き = 0・黒 = 1・白 = −1</strong> で持つ。手番の色を <var>c</var> とすれば、相手の色は −<var>c</var> で求まる。
+    </p>
+    <p>
+      盤の周りに壁を 1 マスずつ足した 10×10 を 1 次元に並べ、添字を <code>行 × 10 + 列</code> とする。
+      隣のマスへの移動は、添字に方向ごとの一定の数（<span class="term">オフセット</span><span class="en">(offset)</span>）を足すだけになる。
+      壁には空き・黒・白のどれでもない値（ここでは 2）を入れておくと、走査は壁で止まり、盤の範囲の確認が要らない。
+      このような値を<span class="term">番兵</span><span class="en">(sentinel)</span> と呼ぶ。
+    </p>
+  </div>
+  <div class="xp">
+    <span class="label">動かしてみる</span>
+    <p class="how">方向のボタンで、添字 <var>p</var> にオフセットを足して 1 マス進む。盤は初期局面で、マスの数字が添字である。</p>
+    <div class="xp-cols">
+      <div class="grid10" id="s2-grid" role="img" aria-label="番兵付きの10行10列の配列。各マスに添字を記し、外周の破線のマスが壁、内側の8行8列が盤面。現在の位置を強調する"></div>
+      <div class="xp-side">
+        <div class="pad" role="group" aria-label="進む方向">
+          <button type="button" class="xp-btn" data-d="-11">−11<small>左上</small></button>
+          <button type="button" class="xp-btn" data-d="-10">−10<small>上</small></button>
+          <button type="button" class="xp-btn" data-d="-9">−9<small>右上</small></button>
+          <button type="button" class="xp-btn" data-d="-1">−1<small>左</small></button>
+          <span class="center">p</span>
+          <button type="button" class="xp-btn" data-d="1">+1<small>右</small></button>
+          <button type="button" class="xp-btn" data-d="9">+9<small>左下</small></button>
+          <button type="button" class="xp-btn" data-d="10">+10<small>下</small></button>
+          <button type="button" class="xp-btn" data-d="11">+11<small>右下</small></button>
+        </div>
+        <div class="xp-row"><button type="button" class="xp-btn" id="s2-reset">55 に戻す</button></div>
+        <p><var>p</var> = <span class="big" id="s2-p"></span>　<span id="s2-val"></span></p>
+      </div>
+    </div>
+    <p class="xp-status" id="s2-status" aria-live="polite"></p>
+  </div>
+  <p class="takeaway">1 行の幅を 10 にしたので、オフセットは盤のどこでも同じになる。壁の列は、h 列の右が次の行の a 列へ回り込むことも防ぐ（§5 で、壁を置かない実装と比べる）。</p>
+  <p class="more"><a href="class12-13_リバーシプログラム開発.html#s2">解説ページ §2・図 2-1</a></p>
+</section>
+
+<!-- ============ 3 ============ -->
+<section id="s3">
+  <h2><span class="num">3</span>合法手の判定 — 8方向に挟めるかを調べる</h2>
+  <div class="point">
+    <span class="label">要点</span>
+    <p>
+      置いたマスから 1 方向ずつ見て、<strong>相手の石が 1 個以上続き、その直後に自分の石があれば、間の石を返せる</strong>。
+      隣から相手の石が続く間だけ進み、止まったマスが自分の石かを見る（打ち切りのある線形探索）。これを 8 方向について行う。
+    </p>
+    <p>
+      返せる石が 1 個以上あるマスが<span class="term">合法手</span><span class="en">(legal move)</span> である。
+      合法手が無ければ盤面を変えずに手番を渡し（<span class="term">パス</span><span class="en">(pass)</span>）、両者とも無ければ終局とする。
+    </p>
+  </div>
+  <div class="xp">
+    <span class="label">動かしてみる</span>
+    <p class="how">図 3-1 の局面で、黒が c5 に置く。「次の方向を調べる」で、オフセットの順に 1 方向ずつ調べる。</p>
+    <div class="xp-row">
+      <button type="button" class="xp-btn" id="s3-next">次の方向を調べる</button>
+      <button type="button" class="xp-btn" id="s3-reset">最初から</button>
+    </div>
+    <div class="xp-cols">
+      <div>
+        <div class="board" id="s3-board" role="img" aria-label="図3-1の局面。黒がc5に置き、調べている方向のマスを強調する"></div>
+        <p class="mark-note">水色の枠: 調べた相手の石　白い枠: 止まったマス　橙の枠: 返る石</p>
+      </div>
+      <div class="xp-side">
+        <p>返る石: <span class="big" id="s3-total"></span></p>
+        <ol class="dirlist" id="s3-list"></ol>
+      </div>
+    </div>
+    <p class="xp-status" id="s3-status" aria-live="polite"></p>
+  </div>
+  <p class="takeaway">相手の石が続く方向は 4 つあるが、その直後に自分の石があるのは右と右下だけである。返る石は方向ごとに数え、挟めた方向の分だけを合計する。</p>
+  <p class="more"><a href="class12-13_リバーシプログラム開発.html#s3">解説ページ §3・図 3-1</a></p>
+</section>
+
+<!-- ============ 4 ============ -->
+<section id="s4">
+  <h2><span class="num">4</span>着手と取り消し</h2>
+  <div class="point">
+    <span class="label">要点</span>
+    <p>
+      着手は、§3 で求めた返せる石の一覧をそのまま使い、置いたマスと一覧の石を自分の色にする。
+      着手のために別の走査を書くと、そちらだけ「その直後に自分の石があれば」の条件を落としやすい。
+    </p>
+    <p>
+      探索では、仮に打った手を元に戻す。置いた位置と返した石を記録しておけば、記録を後ろから取り出して戻せる（差分の記録）。
+      盤面全体を写しておく複製のほうが戻し誤りが起こらないので、<strong>まず複製で正しく動く版を作り</strong>、速さが足りなくなってから差分の記録に切り替える。
+    </p>
+  </div>
+  <div class="xp">
+    <span class="label">動かしてみる</span>
+    <p class="how">図 3-1 の局面で、黒が c5 に打ってから取り消す。「次へ」1 回でマスを 1 つだけ書き換え、記録を 1 つ積むか取り出す。</p>
+    <div class="xp-row">
+      <button type="button" class="xp-btn" id="s4-next">次へ</button>
+      <button type="button" class="xp-btn" id="s4-reset">最初から</button>
+    </div>
+    <div class="xp-cols">
+      <div>
+        <div class="board" id="s4-board" role="img" aria-label="図3-1の局面。黒がc5に打って石を返し、記録をもとに元へ戻す様子"></div>
+        <p class="mark-note">黄色の枠: いま書き換えたマス</p>
+      </div>
+      <div class="xp-side">
+        <p>取り消し用の記録（スタック）</p>
+        <ul class="stack" id="s4-stack"></ul>
+        <p class="stack-cap">上が最後に積んだ記録。取り出すのは上から。</p>
+      </div>
+    </div>
+    <p class="xp-status" id="s4-status" aria-live="polite"></p>
+  </div>
+  <p class="takeaway">返した石の元の色は、打った側の相手の色に決まっているので、記録は位置だけでよい。1 個でも記録し漏れると、戻した局面が少しずつ壊れていく。</p>
+  <p class="more"><a href="class12-13_リバーシプログラム開発.html#s4">解説ページ §4・図 4-1</a></p>
+</section>
+
+<!-- ============ 5 ============ -->
+<section id="s5">
+  <h2><span class="num">5</span>盤面処理の検証</h2>
+  <div class="point">
+    <span class="label">要点</span>
+    <p>
+      盤面処理の誤りは、盤の端・複数方向の同時返し・パスと終局など、特定の配置でしか現れない。
+      誤りの種類ごとに、それを確実に露見させる局面を用意し、<strong>期待する結果を先に決めておき、実装の結果と照合する</strong>。
+    </p>
+    <p>
+      初期局面から n 手先までの局面の数（<span class="term">perft</span><span class="en">(performance test)</span>）も照合に使える。
+      ずれれば誤りがあると分かるが、どの処理の誤りかまでは分からない。
+    </p>
+  </div>
+  <div class="xp">
+    <span class="label">動かしてみる</span>
+    <p class="how">実装を選ぶと、表 5-1 のケースと局面数を、その実装で実際に計算して照合する。誤りを入れた 3 つの実装は、表 5-1 の「検出できる誤り」をもとにこのページで作ったものである。</p>
+    <div class="impl-group" role="group" aria-label="照合する実装">
+      <button type="button" class="xp-btn" data-impl="ok" aria-pressed="true">正しい実装</button>
+      <button type="button" class="xp-btn" data-impl="wrap" aria-pressed="false">壁を置かず幅 8 で並べた</button>
+      <button type="button" class="xp-btn" data-impl="flipAll" aria-pressed="false">着手で挟めない方向も返す</button>
+      <button type="button" class="xp-btn" data-impl="endByFull" aria-pressed="false">盤が埋まったら終局とする</button>
+    </div>
+    <div class="table-scroll">
+      <table class="case-table">
+        <thead><tr><th>局面</th><th>調べること</th><th>期待する結果</th><th>実装の結果</th><th>照合</th></tr></thead>
+        <tbody id="s5-body"></tbody>
+      </table>
+    </div>
+    <div class="xp-cols">
+      <div>
+        <div class="board" id="s5-board" role="img" aria-label="照合で不一致になった局面"></div>
+        <p class="mark-note" id="s5-legend"></p>
+      </div>
+      <p class="xp-status xp-side" id="s5-status" aria-live="polite"></p>
+    </div>
+  </div>
+  <p class="takeaway">どの誤りも、それを露見させるために用意した局面で不一致になる。初期局面の合法手と着手のケースだけでは、盤の端や終局の誤りは見つからない。局面数は誤りがあることを示し、どこが誤っているかは個別の局面が示す。</p>
+  <p class="more"><a href="class12-13_リバーシプログラム開発.html#s5">解説ページ §5・表 5-1・図 5-1・表 5-2</a></p>
+</section>
+
+<!-- ============ 6 ============ -->
+<section id="s6">
+  <h2><span class="num">6</span>ミニマックス法を再帰で実装する</h2>
+  <div class="point">
+    <span class="label">要点</span>
+    <p>
+      決めた深さまで手を仮に打って先の局面を調べ、自分の手番では子の最大、相手の手番では子の最小を親へ伝える（<span class="term">ミニマックス法</span><span class="en">(minimax)</span>）。
+      <strong>値はその局面の手番の側から見た値で、親へ渡すときに符号を反転する</strong>と決めれば、どの手番でも「子の値の符号を反転して最大をとる」1 つの再帰関数で書ける（<span class="term">ネガマックス法</span><span class="en">(negamax)</span>）。
+    </p>
+    <p>
+      合法手が無ければ盤面を変えずに手番だけを渡して読み進め（パスも 1 手と数え、深さを 1 減らす）、両者とも無ければ終局として石数で評価する。
+      探索も、手で読み切れる終盤局面を用意し、期待する結果を先に決めておき、実装の結果と照合する。
+    </p>
+  </div>
+  <div class="xp">
+    <span class="label">動かしてみる</span>
+    <p class="how">図 6-3 の終盤局面（空きは f1・g6 の 2 マス、黒番）を、読む深さを変えて探索する。</p>
+    <label>読む深さ <input type="range" id="s6-n" min="1" max="4" value="1"> <span class="big" id="s6-nv"></span></label>
+    <div class="fig-scroll">
+      <svg id="s6-svg" viewBox="0 0 600 262" style="min-width:600px; max-width:1080px; width:100%" role="img" aria-label="図6-3の局面から、黒がf1に打つ進行とg6に打つ進行を1手ずつ並べた図。読む深さの線より先は読まない。各局面の下に、手番の側から見た値を記す"></svg>
+    </div>
+    <p class="xp-status" id="s6-status" aria-live="polite"></p>
+  </div>
+  <p class="takeaway">深さ 2 までは f1 が良く見えるが、白のパスの後に黒が f1 に打つところまで読むと、g6 が +16 で最善になる。表 6-1 と一致しなければ、パスの扱いか符号の反転を疑う。</p>
+  <p class="more"><a href="class12-13_リバーシプログラム開発.html#s6">解説ページ §6・図 6-2・図 6-3・表 6-1</a></p>
+</section>
+
+<!-- ============ 7 ============ -->
+<section id="s7">
+  <h2><span class="num">7</span>αβ枝刈りと手の並べ替え</h2>
+  <div class="point">
+    <span class="label">要点</span>
+    <p>
+      ある手の値が、すでに確保した値より悪いと子を 1 つ調べた時点で決まれば、その手の残りの子は調べない（<span class="term">αβ枝刈り</span><span class="en">(alpha-beta pruning)</span>）。
+      <strong>選ぶ手と値は変えずに、調べる局面の数だけを減らす</strong>。
+    </p>
+    <p>
+      各局面は (α, β) を受け取る。α は手番の側がすでに確保できる値の下限、β は相手がそれ以上は許さない上限であり、子の値が β 以上になったら残りの子を調べずに戻る。
+      子へは <code>(−β, −α)</code> を渡す。値はその局面の手番の側から見た値で、親へ渡すときに符号を反転するので、範囲も符号を反転して入れ替える。
+    </p>
+    <p>
+      最善の手を先に調べるほど α が早く大きくなり、よく刈れる。そこで、1 手進めた局面の評価値などで手を有望な順に並べてから調べる（<span class="term">手の並べ替え</span><span class="en">(move ordering)</span>）。
+    </p>
+  </div>
+  <div class="xp">
+    <span class="label">動かしてみる</span>
+    <p class="how">図 6-1 と同じ木を、根の手を調べる順序を変えて αβ枝刈りで探索する。末端の数は、根の手番（自分）から見た評価値である。</p>
+    <div class="xp-row" role="group" aria-label="根の手を調べる順序">
+      <button type="button" class="xp-btn" data-s7="ABC" aria-pressed="true">A → B → C（図 7-1）</button>
+      <button type="button" class="xp-btn" data-s7="CAB" aria-pressed="false">C → A → B（図 7-2）</button>
+    </div>
+    <div class="fig-scroll">
+      <svg id="s7-svg" viewBox="0 0 600 236" style="min-width:600px; max-width:1080px; width:100%" role="img" aria-label="根から手A、B、Cに分かれ、それぞれの先に末端が2つある木。各節点にその局面の手番の側から見た値と、受け取った(α, β)を記す。破線は刈られた末端"></svg>
+    </div>
+    <p class="xp-status" id="s7-status" aria-live="polite"></p>
+  </div>
+  <p class="takeaway">順序を変えると刈られる末端は 1 個から 2 個に増えるが、根の値 4 と選ぶ手 C は変わらない。枝刈りの実装は、同じ深さでミニマックス法の版と値が一致し、局面数が減ることで確かめる。</p>
+  <p class="more"><a href="class12-13_リバーシプログラム開発.html#s7">解説ページ §7・図 7-1・表 7-1・図 7-2</a></p>
+</section>
+
+<!-- ============ 8 ============ -->
+<section id="s8">
+  <h2><span class="num">8</span>評価関数の設計</h2>
+  <div class="point">
+    <span class="label">要点</span>
+    <p>
+      探索が正しくても、末端の局面の良し悪しを数える<span class="term">評価関数</span><span class="en">(evaluation function)</span> が局面を捉えていなければ CPU は強くならない。
+      石数の差だけで数えると、途中で多く返す手を好み、相手の打てる場所を広げて弱くなる。
+    </p>
+    <p>
+      マスごとに重みを決め（隅 100、隅の縦横の隣 −40、隅の斜め隣 −80 など）、石のあるマスの重みを足すと、隅の価値と隅の隣の危うさを評価に入れられる。
+      実際は、石数・位置の重み・着手可能数・確定石に係数を掛けて足し、局面の段階で係数を切り替える。終盤は終局まで読み切り（完全読み）、石数を直接比べる。
+    </p>
+  </div>
+  <div class="xp">
+    <span class="label">動かしてみる</span>
+    <p class="how">図 8-2 の局面を、2 つの数え方で評価する。石の上の数が、その石の分である。</p>
+    <div class="xp-row" role="group" aria-label="評価の数え方">
+      <button type="button" class="xp-btn" data-s8="count" aria-pressed="true">石数で数える</button>
+      <button type="button" class="xp-btn" data-s8="weight" aria-pressed="false">位置の重みで数える（図 8-1）</button>
+    </div>
+    <div class="xp-cols">
+      <div class="board" id="s8-board" role="img" aria-label="図8-2の局面。黒がb2、c3、d3、d4、e4、白がa1、d5、e6。各石の上にその石の分の数を記す"></div>
+      <div class="xp-side sum" id="s8-sum"></div>
+    </div>
+    <p class="xp-status" id="s8-status" aria-live="polite"></p>
+  </div>
+  <p class="takeaway">石数では黒が 2 個多いが、重みで数えると隅を持つ白が大きく有利になる。どの評価関数を使うかで、探索が選ぶ手は変わる。</p>
+  <p class="more"><a href="class12-13_リバーシプログラム開発.html#s8">解説ページ §8・図 8-1・図 8-2・表 8-1</a></p>
+</section>
+
+<!-- ============ 9 ============ -->
+<section id="s9">
+  <h2><span class="num">9</span>開発の進め方と提出物</h2>
+  <div class="point">
+    <span class="label">要点</span>
+    <p>
+      段階ごとに「何が確かめられたら完成か」を決め、満たしてから次へ進む。前の段階が完成していれば、新しい誤りの原因はその段階で加えた部分に絞れる。
+      どの段階でも、期待する結果を先に決めておき、実装の結果と照合する。
+    </p>
+    <p>
+      提出物は、ソースコード・動作検証用のコード・AI を使った場合はプロンプトとやり取りの全ログである。
+      <strong>検証用のコードが、プログラムが正しいと判断した根拠になる</strong>。
+    </p>
+  </div>
+  <div class="xp">
+    <span class="label">段階と完成の判定（表 9-1）</span>
+    <ol class="stages">
+      <li>盤面の表現と表示 — 初期配置が正しく表示される（§2）</li>
+      <li>合法手の判定と着手 — 表 5-1 のケースをすべて満たし、表 5-2 の局面数と一致する（§3〜§5）</li>
+      <li>パスと終局 — 人対人で終局まで対局でき、勝敗が表示される</li>
+      <li>合法手からランダムに選ぶ CPU — CPU どうしで多数局を対戦させても、停止や不正な着手が起こらない</li>
+      <li>深さ 1 の探索と評価関数 — 隅を取れる局面で隅を取り、ランダムな CPU に大きく勝ち越す</li>
+      <li>ミニマックス法（深さ n）— 図 6-3 の終盤局面で表 6-1 のとおりの手と値を返し、深さ 1 の CPU に勝ち越す（§6）</li>
+      <li>αβ枝刈りと手の並べ替え — 表 7-1 の追跡と一致し、多数の局面でミニマックス法と同じ評価値を返して、局面数が減る（§7）</li>
+      <li>評価関数の改良・完全読み — 改良前の版との複数局の対戦で勝ち越す（§8）</li>
+    </ol>
+  </div>
+  <p class="takeaway">対局して「それらしく動いた」ことは根拠にならない。どの局面で何を期待し、結果が一致したかをコードとして残せば、第三者が同じ確認を再現できる。</p>
+  <p class="more"><a href="class12-13_リバーシプログラム開発.html#s9">解説ページ §9・表 9-1</a></p>
+</section>
+
+<!-- ============ 10 ============ -->
+<section id="s10">
+  <h2><span class="num">10</span>まとめ</h2>
+  <ul>
+    <li>CPU は盤面表現・合法手生成・着手と取り消し・探索・評価関数の部品からなる。依存される側から作り、部品ごとに期待する結果と照合する。</li>
+    <li>盤面は空き 0・黒 1・白 −1 で持ち、壁（番兵）付きの 10×10 を 1 次元に並べる。8 方向の移動は一定のオフセットの加算になり、範囲の確認が要らない。</li>
+    <li>相手の石が 1 個以上続き、その直後に自分の石があれば、間の石を返せる。返せる石が 1 個以上あるマスが合法手である。</li>
+    <li>着手は判定で得た返せる石の一覧をそのまま使う。局面を戻す方法には複製と差分の記録があり、まず複製で正しい版を作る。</li>
+    <li>盤面処理は、誤りの種類ごとに用意した局面と、初期局面からの局面数で照合する。初期局面だけでは端や終局の誤りは見つからない。</li>
+    <li>値はその局面の手番の側から見た値で、親へ渡すときに符号を反転する（ネガマックス法）。パスは手番だけを渡し、両者とも打てなければ終局とする。</li>
+    <li>αβ枝刈りは選ぶ手と値は変えずに、調べる局面の数だけを減らす。最善の手から調べるほどよく刈れるので、手を並べ替える。</li>
+    <li>評価関数は石数・位置の重み・着手可能数・確定石を組み合わせ、局面の段階で切り替える。終盤は完全読みで石数を比べる。</li>
+    <li>段階ごとに完成の判定を決めて積み上げ、ソースコード・検証用のコード・AI を使った場合の全ログを提出する。</li>
+  </ul>
+</section>
+
+<footer class="doc-foot">
+  <p>アルゴリズム／リバーシプログラム開発 — 要点と動く例<br>
+  <img class="crest" src="assets/kousho.svg" alt="" aria-hidden="true">弓削商船高等専門学校 情報工学科 3年 後期 ― 担当: 瀬尾 敦生</p>
+</footer>
+
+</div>
+
+<!-- Logic only: no DOM access. CHECKS run when the page is opened with #check. -->
+<script id="logic">
+const Logic = (() => {
+  // ------------------------------------------------------------ board as in the parent page
+  // 10x10 with walls, index = row * 10 + col (a = col 1, row 1 = top), empty 0, black 1, white -1, wall 2.
+  const WALL = 2;
+  const DIRS = [-11, -10, -9, -1, 1, 9, 10, 11];
+  const DIR_NAME = { "-11": "左上", "-10": "上", "-9": "右上", "-1": "左", "1": "右", "9": "左下", "10": "下", "11": "右下" };
+  const idx = (s) => Number(s.slice(1)) * 10 + "abcdefgh".indexOf(s[0]) + 1;
+  const nm = (p) => "abcdefgh"[(p % 10) - 1] + Math.floor(p / 10);
+  const INNER = [];
+  for (let r = 1; r <= 8; r++) for (let c = 1; c <= 8; c++) INNER.push(r * 10 + c);
+  function board(black, white) {
+    const B = Array(100).fill(WALL);
+    INNER.forEach((p) => (B[p] = 0));
+    black.forEach((s) => (B[idx(s)] = 1));
+    white.forEach((s) => (B[idx(s)] = -1));
+    return B;
+  }
+  const VAL_NAME = { 0: "空き", 1: "黒", "-1": "白", 2: "壁" };
+
+  // One direction of "返せる石" (steps 3.1-3.3 of the parent's pseudocode).
+  function scan(B, p, c, d) {
+    const run = [];
+    let q = p + d;
+    while (B[q] === -c) { run.push(q); q += d; }
+    return { d, run, stop: q, stopVal: B[q], ok: B[q] === c && run.length > 0 };
+  }
+  function flips(B, p, c) {
+    if (B[p] !== 0) return [];
+    return DIRS.flatMap((d) => { const s = scan(B, p, c, d); return s.ok ? s.run : []; });
+  }
+  const legal = (B, c) => INNER.filter((p) => flips(B, p, c).length > 0);
+  function play(B, p, c) { const N = B.slice(), f = flips(B, p, c); N[p] = c; f.forEach((q) => (N[q] = c)); return N; }
+  function count(B) { let b = 0, w = 0; INNER.forEach((p) => { if (B[p] === 1) b++; else if (B[p] === -1) w++; }); return { b, w }; }
+  const diff = (B) => { const k = count(B); return k.b - k.w; };
+
+  // ------------------------------------------------------------ implementations for section 5
+  // Each works on its own array and is given positions by square names.
+  function makeImpl(opt) {
+    const width = opt.width;
+    const offs = width === 10 ? DIRS : [-9, -8, -7, -1, 1, 7, 8, 9];
+    const toI = width === 10 ? idx : (s) => (Number(s.slice(1)) - 1) * 8 + "abcdefgh".indexOf(s[0]);
+    const toN = width === 10 ? nm : (i) => "abcdefgh"[i % 8] + (Math.floor(i / 8) + 1);
+    const cells = width === 10 ? INNER : [...Array(64).keys()];
+    // Width 8 has no walls: the only check is that the index stays inside the array.
+    const inside = width === 10 ? () => true : (q) => q >= 0 && q < 64;
+    function from(black, white) {
+      if (width === 10) return board(black, white);
+      const B = Array(64).fill(0);
+      black.forEach((s) => (B[toI(s)] = 1));
+      white.forEach((s) => (B[toI(s)] = -1));
+      return B;
+    }
+    function runs(B, p, c, needEnd) {
+      if (B[p] !== 0) return [];
+      return offs.flatMap((d) => {
+        const run = [];
+        let q = p + d;
+        while (inside(q) && B[q] === -c) { run.push(q); q += d; }
+        return run.length && (!needEnd || (inside(q) && B[q] === c)) ? run : [];
+      });
+    }
+    const legalI = (B, c) => cells.filter((p) => runs(B, p, c, true).length > 0);
+    function playI(B, p, c) {
+      const N = B.slice();
+      // The faulty "flipAll" judges legality correctly but flips every run of opponent stones.
+      runs(B, p, c, !opt.flipAll).forEach((q) => (N[q] = c));
+      N[p] = c;
+      return N;
+    }
+    function perft(B, c, n) {
+      if (n === 0) return 1;
+      const ms = legalI(B, c);
+      if (!ms.length) return perft(B, -c, n - 1);
+      return ms.reduce((t, m) => t + perft(playI(B, m, c), -c, n - 1), 0);
+    }
+    function stones(B) { let b = 0, w = 0; cells.forEach((p) => { if (B[p] === 1) b++; else if (B[p] === -1) w++; }); return { b, w }; }
+    // What the program does when it is c's turn: play, pass, or end the game.
+    function turn(B, c) {
+      const k = stones(B);
+      if (opt.endByFull) {
+        if (cells.every((p) => B[p] !== 0)) return { kind: "end", ...k };
+      }
+      const mine = legalI(B, c);
+      if (mine.length) return { kind: "play", moves: mine.map(toN) };
+      const theirs = legalI(B, -c);
+      if (theirs.length) return { kind: "pass", moves: theirs.map(toN) };
+      if (opt.endByFull) return { kind: "loop", ...k };
+      return { kind: "end", ...k };
+    }
+    return {
+      legal: (black, white, c) => legalI(from(black, white), c).map(toN),
+      // Squares whose stone changed to c, apart from the square played.
+      changed: (black, white, c, s) => {
+        const B = from(black, white), N = playI(B, toI(s), c);
+        return cells.filter((p) => p !== toI(s) && N[p] !== B[p]).map(toN);
+      },
+      turn: (black, white, c) => turn(from(black, white), c),
+      perft: (n) => perft(from(INITIAL.black, INITIAL.white), 1, n),
+    };
+  }
+
+  const INITIAL = { black: ["e4", "d5"], white: ["d4", "e5"] };
+  const FIG31 = { black: ["d4", "f5", "f8"], white: ["c3", "c4", "d5", "e5", "c6", "d6", "c7", "e7", "c8"], move: "c5" };
+  const FIG51 = {
+    a: { black: ["g4", "c7"], white: ["h4", "c6"] },
+    b: { black: ["d2"], white: ["c1", "d1", "e1"] },
+    c: { black: ["d4", "e4", "f4", "d5", "e5"], white: [] },
+    d: { black: ["a1", "b1", "a2"], white: ["h7", "g8", "h8"] },
+  };
+  const IMPLS = {
+    ok: makeImpl({ width: 10 }),
+    wrap: makeImpl({ width: 8 }),
+    flipAll: makeImpl({ width: 10, flipAll: true }),
+    endByFull: makeImpl({ width: 10, endByFull: true }),
+  };
+  const join = (xs) => xs.join("・");
+  function turnText(t) {
+    if (t.kind === "play") return "合法手 " + join(t.moves);
+    if (t.kind === "pass") return "パス。白の合法手 " + join(t.moves);
+    if (t.kind === "loop") return "終局と判定せず、パスが続く";
+    return `終局。黒 ${t.b}・白 ${t.w}` + (t.b === t.w ? "（引き分け）" : "");
+  }
+  const PERFT_N = 7;
+  // Rows of table 5-1, then the node count of table 5-2. pos names the position drawn on the board.
+  const CASES = [
+    { id: "init", short: "初期局面の合法手", pos: "初期局面（黒番）", what: "黒の合法手", expected: "d3・c4・f5・e6",
+      run: (I) => join(I.legal(INITIAL.black, INITIAL.white, 1)) },
+    { id: "d3", short: "初期局面の d3 の着手", pos: "初期局面から黒が d3", what: "黒に変わる石", expected: "d4",
+      run: (I) => join(I.changed(INITIAL.black, INITIAL.white, 1, "d3")) },
+    { id: "fig31", short: "図 3-1 の c5 の着手", pos: "図 3-1 で黒が c5", what: "黒に変わる石", expected: "d5・e5・d6・e7",
+      run: (I) => join(I.changed(FIG31.black, FIG31.white, 1, "c5")) },
+    { id: "a", short: "図 5-1 (a) の合法手", pos: "図 5-1 (a)（黒番）", what: "黒の合法手", expected: "c5",
+      run: (I) => join(I.legal(FIG51.a.black, FIG51.a.white, 1)) },
+    { id: "b", short: "図 5-1 (b) のパス", pos: "図 5-1 (b)（黒番）", what: "次に起きること", expected: "パス。白の合法手 c3・d3・e3",
+      run: (I) => turnText(I.turn(FIG51.b.black, FIG51.b.white, 1)) },
+    { id: "c", short: "図 5-1 (c) の終局", pos: "図 5-1 (c)（黒番）", what: "次に起きること", expected: "終局。黒 5・白 0",
+      run: (I) => turnText(I.turn(FIG51.c.black, FIG51.c.white, 1)) },
+    { id: "d", short: "図 5-1 (d) の終局", pos: "図 5-1 (d)（黒番）", what: "次に起きること", expected: "終局。黒 3・白 3（引き分け）",
+      run: (I) => turnText(I.turn(FIG51.d.black, FIG51.d.white, 1)) },
+    { id: "perft", short: "局面数", pos: "初期局面（黒番）", what: `${PERFT_N} 手先までの局面の数（表 5-2）`, expected: (55092).toLocaleString("ja-JP"),
+      run: (I) => I.perft(PERFT_N).toLocaleString("ja-JP") },
+  ];
+
+  // ------------------------------------------------------------ section 6: negamax on figure 6-3
+  const FIG63 = {
+    black: ["a1", "h1", "a2", "g2", "h2", "a3", "c3", "d3", "f3", "h3", "a4", "c4", "e4", "g4", "h4", "a5", "c5", "d5", "h5", "a6", "c6", "a7", "d7", "e7", "f7", "a8"],
+    white: ["b1", "c1", "d1", "e1", "g1", "b2", "c2", "d2", "e2", "f2", "b3", "e3", "g3", "b4", "d4", "f4", "b5", "e5", "f5", "g5", "b6", "d6", "e6", "f6", "h6", "b7", "c7", "g7", "h7", "b8", "c8", "d8", "e8", "f8", "g8", "h8"],
+  };
+  // 探索(B, c, n) of the parent page; evaluation and final evaluation are both c × (black − white).
+  // Returns the value from the side to move and the line that gave it.
+  function search(B, c, n) {
+    if (n === 0) return { v: c * diff(B), kind: "eval", next: null };
+    const ms = legal(B, c);
+    if (!ms.length) {
+      if (!legal(B, -c).length) return { v: c * diff(B), kind: "end", next: null };
+      const ch = search(B, -c, n - 1);
+      return { v: -ch.v, kind: "pass", next: { who: c, move: null, B, node: ch } };
+    }
+    let best = null;
+    for (const m of ms) {
+      const N = play(B, m, c), ch = search(N, -c, n - 1);
+      if (!best || -ch.v > best.v) best = { v: -ch.v, kind: "move", next: { who: c, move: m, B: N, node: ch } };
+    }
+    return best;
+  }
+  // For each root move: the nodes along its line, each with the side to move and its value.
+  function rootLines(black, white, n) {
+    const B0 = board(black, white);
+    return legal(B0, 1).map((m) => {
+      const B1 = play(B0, m, 1);
+      const nodes = [];
+      let node = search(B1, -1, n - 1), who = 1, move = m, B = B1, side = -1;
+      for (;;) {
+        nodes.push({ who, move, ...count(B), side, v: node.v, kind: node.kind });
+        if (!node.next) break;
+        who = node.next.who; move = node.next.move; B = node.next.B; side = -who; node = node.next.node;
+      }
+      return { move: m, value: -nodes[0].v, nodes };
+    });
+  }
+
+  // ------------------------------------------------------------ section 7: alpha-beta of table 7-1
+  const FIG61 = { A: [3, 5], B: [2, 6], C: [4, 7] };
+  // The parent's pseudocode: value ← −search(child, −β, −α); α ← max(α, value); stop when α ≥ β; return α.
+  // Leaves return their value as given (from the side to move at the leaf, which is the root's side).
+  function alphabeta(order) {
+    const rec = {}, cuts = [];
+    let best = null;
+    function leaf(name, v, a, b) { rec[name] = { recv: [a, b], value: v }; return v; }
+    function mid(name, a, b) {
+      rec[name] = { recv: [a, b] };
+      const vals = FIG61[name];
+      for (let i = 0; i < vals.length; i++) {
+        const v = -leaf(name + (i + 1), vals[i], -b, -a);
+        if (v > a) a = v;
+        if (a >= b) {
+          for (let j = i + 1; j < vals.length; j++) rec[name + (j + 1)] = { pruned: true, value: vals[j] };
+          cuts.push({ node: name, child: name + (i + 1), alpha: a, beta: b });
+          break;
+        }
+      }
+      rec[name].value = a;
+      return a;
+    }
+    let a = -Infinity;
+    const b = Infinity;
+    rec["根"] = { recv: [a, b] };
+    for (const m of order) {
+      const v = -mid(m, -b, -a);
+      if (v > a) { a = v; best = m; }
+    }
+    rec["根"].value = a;
+    const pruned = Object.keys(rec).filter((k) => rec[k].pruned);
+    return { value: a, best, rec, cuts, pruned };
+  }
+
+  // ------------------------------------------------------------ section 8: figure 8-1 weights
+  const WEIGHT_ROWS = [
+    [100, -40, 20, 5, 5, 20, -40, 100],
+    [-40, -80, -1, -1, -1, -1, -80, -40],
+    [20, -1, 5, 1, 1, 5, -1, 20],
+    [5, -1, 1, 0, 0, 1, -1, 5],
+    [5, -1, 1, 0, 0, 1, -1, 5],
+    [20, -1, 5, 1, 1, 5, -1, 20],
+    [-40, -80, -1, -1, -1, -1, -80, -40],
+    [100, -40, 20, 5, 5, 20, -40, 100],
+  ];
+  const weight = (p) => WEIGHT_ROWS[Math.floor(p / 10) - 1][(p % 10) - 1];
+  const FIG82 = { black: ["b2", "c3", "d3", "d4", "e4"], white: ["a1", "d5", "e6"] };
+  function evaluate(black, white, mode) {
+    const part = (ss) => ss.map((s) => ({ s, v: mode === "count" ? 1 : weight(idx(s)) }));
+    const pb = part(black), pw = part(white);
+    const sb = pb.reduce((t, x) => t + x.v, 0), sw = pw.reduce((t, x) => t + x.v, 0);
+    return { pb, pw, sb, sw, value: sb - sw };
+  }
+
+  // ------------------------------------------------------------ checks against the parent page
+  const lineOf = (n, m) => rootLines(FIG63.black, FIG63.white, n).find((l) => l.move === idx(m));
+  const CHECKS = [
+    { source: "§2 本文", quote: "例えば d3 は 3 行 4 列であるから、添字は 34 となる。",
+      actual: () => idx("d3"), expected: 34 },
+    { source: "図 2-1", quote: "55（e5）の右下は 55 + 11 = 66（f6）である。",
+      actual: () => [nm(55), 55 + 11, nm(66)], expected: ["e5", 66, "f6"] },
+    { source: "図 3-1", quote: "返る石: d5・e5・d6・e7 の 4 個",
+      actual: () => flips(board(FIG31.black, FIG31.white), idx("c5"), 1).map(nm), expected: ["d5", "e5", "d6", "e7"] },
+    { source: "図 3-1", quote: "右方向は白2個の先に黒があり2個返る。右下方向も白2個の先に黒があり2個返る。上方向は白2個の先が空き、下方向は白3個の先が壁で、いずれも返らない。右上方向は隣が黒で返らない。",
+      actual: () => { const B = board(FIG31.black, FIG31.white); return [1, 11, -10, 10, -9].map((d) => { const s = scan(B, idx("c5"), 1, d); return [DIR_NAME[d], s.run.length, VAL_NAME[s.stopVal], s.ok]; }); },
+      expected: [["右", 2, "黒", true], ["右下", 2, "黒", true], ["上", 2, "空き", false], ["下", 3, "壁", false], ["右上", 0, "黒", false]] },
+    { source: "図 4-1", quote: "下から置いた位置c5、返した石d5、e5、d6、e7を積んだスタック",
+      actual: () => ["c5", ...flips(board(FIG31.black, FIG31.white), idx("c5"), 1).map(nm)], expected: ["c5", "d5", "e5", "d6", "e7"] },
+    { source: "表 5-1", quote: "合法手は d3・c4・f5・e6 の4つ",
+      actual: () => CASES[0].run(IMPLS.ok), expected: "d3・c4・f5・e6" },
+    { source: "表 5-1", quote: "d4 の1個だけが黒になる",
+      actual: () => CASES[1].run(IMPLS.ok), expected: "d4" },
+    { source: "表 5-1", quote: "黒の合法手は c5 のみ。a5 を合法手に含めない",
+      actual: () => CASES[3].run(IMPLS.ok), expected: "c5" },
+    { source: "図 5-1", quote: "その実装では、h4 の白を g4 の黒で挟めると判定し、a5 を合法手に含めてしまう。",
+      actual: () => IMPLS.wrap.legal(FIG51.a.black, FIG51.a.white, 1).includes("a5"), expected: true },
+    { source: "表 5-1", quote: "パスとなり、盤面を変えずに白の手番になる。白の合法手は c3・d3・e3",
+      actual: () => CASES[4].run(IMPLS.ok), expected: "パス。白の合法手 c3・d3・e3" },
+    { source: "表 5-1", quote: "終局と判定される。(c) は黒 5 個・白 0 個、(d) は黒 3 個・白 3 個で引き分け",
+      actual: () => [CASES[5].run(IMPLS.ok), CASES[6].run(IMPLS.ok)], expected: ["終局。黒 5・白 0", "終局。黒 3・白 3（引き分け）"] },
+    { source: "確認問題 5-1", quote: "挟めない方向が存在しないため、誤った実装でも正しい結果になり、誤りは露見しない。",
+      actual: () => CASES[1].run(IMPLS.flipAll), expected: "d4" },
+    { source: "表 5-2", quote: "局面数 4 12 56 244 1,396 8,200 55,092",
+      actual: () => [1, 2, 3, 4, 5, 6, 7].map((n) => IMPLS.ok.perft(n)), expected: [4, 12, 56, 244, 1396, 8200, 55092] },
+    { source: "図 6-3", quote: "黒番で、黒は26個、白は36個。黒の合法手はf1とg6の2つであり、g6に打つと白はf1に打てずパスとなる",
+      actual: () => { const B = board(FIG63.black, FIG63.white), k = count(B); return [k.b, k.w, legal(B, 1).map(nm), legal(play(B, idx("g6"), 1), -1).length]; },
+      expected: [26, 36, ["f1", "g6"], 0] },
+    { source: "§6 本文", quote: "黒が f1 に打つ — b1〜e1・g1・e2・f2 の 7 個を返して黒 34・白 29（+5）。白は g6 に打って f7 を返し、黒 33・白 31（+2）で盤が埋まる",
+      actual: () => { const B = board(FIG63.black, FIG63.white), N = play(B, idx("f1"), 1), M = play(N, idx("g6"), -1);
+        return [flips(B, idx("f1"), 1).map(nm).sort(), count(N), flips(N, idx("g6"), -1).map(nm), count(M)]; },
+      expected: [["b1", "c1", "d1", "e1", "e2", "f2", "g1"], { b: 34, w: 29 }, ["f7"], { b: 33, w: 31 }] },
+    { source: "§6 本文", quote: "黒が g6 に打つ — d6・e6・f6・f5・g5 の 5 個を返して黒 32・白 31（+1）。白は f1 に打てずパスとなり、黒が続けて f1 に打って 7 個を返し、黒 40・白 24（+16）で終わる",
+      actual: () => { const B = board(FIG63.black, FIG63.white), N = play(B, idx("g6"), 1), M = play(N, idx("f1"), 1);
+        return [flips(B, idx("g6"), 1).map(nm).sort(), count(N), legal(N, -1).length, flips(N, idx("f1"), 1).length, count(M)]; },
+      expected: [["d6", "e6", "f5", "f6", "g5"], { b: 32, w: 31 }, 0, 7, { b: 40, w: 24 }] },
+    { source: "表 6-1", quote: "深さ 2 の g6 が +1 にとどまるのは、白のパスも 1 手として深さを消費するためである。",
+      actual: () => [1, 2].map((n) => [lineOf(n, "f1").value, lineOf(n, "g6").value]), expected: [[5, 1], [2, 1]] },
+    { source: "表 6-1", quote: "どちらの作り方であっても、終局まで読み切る深さでは g6 を選び、値は +16 になる。",
+      actual: () => [3, 4].map((n) => [lineOf(n, "f1").value, lineOf(n, "g6").value]), expected: [[2, 16], [2, 16]] },
+    { source: "図 7-1", quote: "B は最初の子 B1 から −2 を得た時点で α = −2 が β = −3 以上となり、B2 を調べずに戻る。",
+      actual: () => { const r = alphabeta("ABC"); return [r.cuts.map((c) => [c.child, c.alpha, c.beta]), r.pruned]; }, expected: [[["B1", -2, -3]], ["B2"]] },
+    { source: "図 7-1", quote: "根が得る値 4 と選ぶ手 C は、図 6-1 のミニマックス法と同じである。",
+      actual: () => { const r = alphabeta("ABC"); return [r.value, r.best, ["A", "B", "C"].map((m) => r.rec[m].value)]; }, expected: [4, "C", [-3, -2, -4]] },
+    { source: "図 7-1", quote: "Cの子C1は3からプラス無限大、C2は3から4を受け取る",
+      actual: () => { const r = alphabeta("ABC"); return [r.rec.A2.recv, r.rec.B.recv, r.rec.B1.recv, r.rec.C1.recv, r.rec.C2.recv].map((x) => x.map(String)); },
+      expected: [["-Infinity", "3"], ["-Infinity", "-3"], ["3", "Infinity"], ["3", "Infinity"], ["3", "4"]] },
+    { source: "図 7-2", quote: "最善の手を先に調べたことで、A2 と B2 の 2 個が刈られる。",
+      actual: () => { const r = alphabeta("CAB"); return [r.value, r.best, r.pruned.sort()]; }, expected: [4, "C", ["A2", "B2"]] },
+    { source: "図 8-2", quote: "5 − 3 = +2",
+      actual: () => evaluate(FIG82.black, FIG82.white, "count").value, expected: 2 },
+    { source: "図 8-2", quote: "黒から見た評価値 = −74 − 101 = −175",
+      actual: () => { const e = evaluate(FIG82.black, FIG82.white, "weight"); return [e.sb, e.sw, e.value]; }, expected: [-74, 101, -175] },
+  ];
+
+  return { WALL, DIRS, DIR_NAME, VAL_NAME, idx, nm, board, scan, flips, legal, play, count, INITIAL, FIG31, FIG51,
+           IMPLS, CASES, FIG63, rootLines, FIG61, alphabeta, weight, FIG82, evaluate, CHECKS };
+})();
+</script>
+
+<script>
+(() => {
+  const L = Logic;
+  const $ = (id) => document.getElementById(id);
+  const NS = "http://www.w3.org/2000/svg";
+  const minus = (v) => (v === Infinity ? "+∞" : v === -Infinity ? "−∞" : v < 0 ? "−" + -v : String(v));
+  const signed = (v) => (v > 0 && v !== Infinity ? "+" + v : minus(v));
+  const COLOR = { 1: "黒", "-1": "白" };
+
+  function el(parent, tag, attrs, text) {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (text !== undefined) e.textContent = text;
+    parent.appendChild(e);
+    return e;
+  }
+  function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+  function arrowDefs(svg) {
+    const m = el(el(svg, "defs", {}), "marker", { id: svg.id + "-ah", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto" });
+    el(m, "path", { d: "M 0 0 L 10 5 L 0 10 z", style: "fill: var(--c-accent)" });
+    return `url(#${svg.id}-ah)`;
+  }
+  function pressGroup(attr, value) {
+    document.querySelectorAll(`[${attr}]`).forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute(attr) === value)));
+  }
+
+  // The board of every section. opt.marks: { index: "m-focus" | ... }, opt.labels: { index: text },
+  // opt.ghost: { p, c } draws a stone about to be placed, opt.dots: { index: "" | "bad" }.
+  function drawBoard(node, B, opt = {}) {
+    clear(node);
+    const mk = (cls, text) => { const s = document.createElement("span"); s.className = cls; if (text !== undefined) s.textContent = text; node.appendChild(s); return s; };
+    mk("coord");
+    for (let c = 0; c < 8; c++) mk("coord", "abcdefgh"[c]);
+    for (let r = 1; r <= 8; r++) {
+      mk("coord", r);
+      for (let c = 1; c <= 8; c++) {
+        const p = r * 10 + c, cell = mk("sq " + ((opt.marks && opt.marks[p]) || ""));
+        const ghost = opt.ghost && opt.ghost.p === p;
+        const v = ghost ? opt.ghost.c : B[p];
+        const label = opt.labels && opt.labels[p];
+        if (v === 1 || v === -1) {
+          const st = document.createElement("span");
+          st.className = "stone " + (v === 1 ? "b" : "w") + (ghost ? " ghost" : "");
+          if (label !== undefined) st.textContent = label;
+          cell.appendChild(st);
+        } else if (opt.dots && p in opt.dots) {
+          const d = document.createElement("span"); d.className = "dot " + opt.dots[p]; cell.appendChild(d);
+        } else if (label !== undefined) {
+          const t = document.createElement("span"); t.className = "lab"; t.textContent = label; cell.appendChild(t);
+        }
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- §1
+  const PARTS = [
+    { name: "盤面表現", x: 12, y: 58, how: "初期配置が正しく表示されることを確かめた" },
+    { name: "合法手生成", x: 144, y: 58, how: "表 5-1 の局面で、合法手が期待どおりになることを確かめた" },
+    { name: "着手・取り消し", x: 276, y: 58, how: "表 5-1 の着手の局面と、表 5-2 の局面数が期待どおりになることを確かめた" },
+    { name: "探索", x: 408, y: 58 },
+    { name: "評価関数", x: 408, y: 150 },
+  ];
+  let s1k = 0;
+  function s1() {
+    const svg = $("s1-svg");
+    clear(svg);
+    const ah = arrowDefs(svg);
+    el(svg, "text", { x: 202, y: 24, class: "t14b" }, "盤面処理");
+    el(svg, "path", { d: "M 12 34 L 392 34", class: "svg-line" });
+    el(svg, "text", { x: 468, y: 24, class: "t14b" }, "思考ロジック");
+    el(svg, "path", { d: "M 408 34 L 528 34", class: "svg-line" });
+    [[132, 144], [264, 276], [396, 408]].forEach(([a, b]) => el(svg, "path", { d: `M ${a} 84 L ${b - 2} 84`, class: "svg-arrow", "marker-end": ah }));
+    el(svg, "path", { d: "M 468 150 L 468 112", class: "svg-arrow", "marker-end": ah });
+    PARTS.forEach((pt, i) => {
+      const ok = i < s1k;
+      el(svg, "rect", { x: pt.x, y: pt.y, width: 120, height: 52, rx: 4, class: ok ? "n-ok" : "svg-hl" });
+      el(svg, "text", { x: pt.x + 60, y: pt.y + 22, class: "t15" }, pt.name);
+      el(svg, "text", { x: pt.x + 60, y: pt.y + 43, class: "t14b", style: `fill: var(${ok ? "--c-quiz" : "--c-warn"})` }, ok ? "確かめ済み" : "疑う範囲");
+    });
+    el(svg, "text", { x: 202, y: 142, class: "t14" }, "盤面処理は、CPU が無くても");
+    el(svg, "text", { x: 202, y: 162, class: "t14" }, "人対人の対局で確かめられる");
+    el(svg, "text", { x: 396, y: 200, class: "t14", style: "text-anchor:end" }, "末端の局面の良さを数値にする →");
+    const left = PARTS.slice(s1k).map((p) => p.name);
+    let msg;
+    if (s1k === 0) msg = `まだどの部品も確かめていない。CPU がおかしな手を打ったら、${left.join("・")}の ${left.length} つすべてを疑うことになる。`;
+    else {
+      msg = `${PARTS[s1k - 1].name}について、${PARTS[s1k - 1].how}。疑う範囲は ${left.length} つ（${left.join("・")}）に減った。`;
+      if (s1k === 3) msg += "盤面処理がそろったので、人対人で終局まで対局できる。";
+    }
+    $("s1-status").textContent = msg;
+    $("s1-next").disabled = s1k >= 3;
+  }
+  $("s1-next").addEventListener("click", () => { s1k++; s1(); });
+  $("s1-reset").addEventListener("click", () => { s1k = 0; s1(); });
+
+  // ---------------------------------------------------------------- §2
+  const B2 = L.board(L.INITIAL.black, L.INITIAL.white);
+  let s2p = 55, s2path = [55], s2last = null;
+  function s2() {
+    const g = $("s2-grid");
+    clear(g);
+    const mk = (cls, text) => { const s = document.createElement("span"); s.className = cls; if (text !== undefined) s.textContent = text; g.appendChild(s); return s; };
+    mk("coord"); mk("coord");
+    for (let c = 0; c < 8; c++) mk("coord", "abcdefgh"[c]);
+    mk("coord");
+    for (let r = 0; r < 10; r++) {
+      mk("coord", r >= 1 && r <= 8 ? r : "");
+      for (let c = 0; c < 10; c++) {
+        const p = r * 10 + c, wall = B2[p] === L.WALL;
+        const mark = p === s2p ? " m-focus" : s2path.includes(p) ? " m-path" : "";
+        const cell = mk("cell " + (wall ? "wall" : "in") + mark);
+        if (B2[p] === 1 || B2[p] === -1) {
+          const st = document.createElement("span"); st.className = "stone " + (B2[p] === 1 ? "b" : "w"); st.textContent = p; cell.appendChild(st);
+        } else cell.textContent = p;
+      }
+    }
+    const v = B2[s2p];
+    $("s2-p").textContent = s2p + (v === L.WALL ? "" : `（${L.nm(s2p)}）`);
+    $("s2-val").textContent = `B[${s2p}] = ${minus(v)}（${L.VAL_NAME[v]}）`;
+    let msg;
+    if (!s2last) msg = "e5 の添字は 5 行 × 10 + 5 列 = 55。B[p] は添字 p のマスの値で、e5 には白があるので B[55] = −1 である。";
+    else {
+      const { from, d } = s2last;
+      msg = `${L.DIR_NAME[d]}へ 1 マス: ${from} ${d > 0 ? "+" : "−"} ${Math.abs(d)} = ${s2p}` + (v === L.WALL ? "。" : `（${L.nm(s2p)}）。`);
+      msg += v === L.WALL
+        ? `B[${s2p}] = 2 は空き・黒・白のどれでもないので、走査はここで止まる。範囲の確認を書かなくても、盤の外へは出ない。`
+        : `B[${s2p}] = ${minus(v)} は${L.VAL_NAME[v]}を表す。`;
+    }
+    $("s2-status").textContent = msg;
+    document.querySelectorAll("[data-d]").forEach((b) => (b.disabled = v === L.WALL));
+  }
+  document.querySelectorAll("[data-d]").forEach((b) => b.addEventListener("click", () => {
+    const d = Number(b.dataset.d);
+    s2last = { from: s2p, d };
+    s2p += d;
+    s2path.push(s2p);
+    s2();
+  }));
+  $("s2-reset").addEventListener("click", () => { s2p = 55; s2path = [55]; s2last = null; s2(); });
+
+  // ---------------------------------------------------------------- §3
+  const F31 = L.FIG31, B3 = L.board(F31.black, F31.white), P3 = L.idx(F31.move);
+  let s3k = 0;
+  const scanText = (s) => {
+    const seq = s.run.map(() => "白").concat(L.VAL_NAME[s.stopVal]);
+    let res;
+    if (s.ok) res = `相手の石 ${s.run.length} 個の直後に自分の石がある。間の ${s.run.map(L.nm).join("・")} を返せる`;
+    else if (!s.run.length) res = s.stopVal === 1 ? "隣が自分の石。挟む相手の石が 0 個なので返らない" : `隣が${L.VAL_NAME[s.stopVal]}なので返らない`;
+    else res = `相手の石の直後が${L.VAL_NAME[s.stopVal]}。挟めていないので返らない`;
+    return { seq: seq.join(" "), res };
+  };
+  function s3() {
+    const scans = L.DIRS.slice(0, s3k).map((d) => L.scan(B3, P3, 1, d));
+    const cur = scans[scans.length - 1];
+    const flipped = scans.filter((s) => s.ok).flatMap((s) => s.run);
+    const marks = {};
+    flipped.forEach((q) => (marks[q] = "m-flip"));
+    if (cur) {
+      cur.run.forEach((q) => { if (!cur.ok) marks[q] = "m-scan"; });
+      if (cur.stopVal !== L.WALL) marks[cur.stop] = "m-stop";
+    }
+    marks[P3] = "m-focus";
+    drawBoard($("s3-board"), B3, { marks, ghost: { p: P3, c: 1 } });
+    $("s3-total").textContent = flipped.length ? `${flipped.map(L.nm).join("・")}（${flipped.length} 個）` : "0 個";
+    const list = $("s3-list");
+    clear(list);
+    scans.forEach((s, i) => {
+      const li = document.createElement("li");
+      const t = scanText(s);
+      li.innerHTML = `${L.DIR_NAME[s.d]}（${signed(s.d)}）: ${t.seq} → ` + (s.ok ? `<span class="res-ok">${s.run.length} 個返る</span>` : "返らない");
+      if (i === scans.length - 1) li.className = "cur";
+      list.appendChild(li);
+    });
+    let msg;
+    if (!cur) msg = "黒が c5 に置く。黒にとって相手の石は白である。オフセットの順（−11, −10, …, +11）に 8 方向を調べる。";
+    else {
+      const t = scanText(cur);
+      msg = `${L.DIR_NAME[cur.d]}（${signed(cur.d)}）: c5 の隣から ${t.seq}。${t.res}。`;
+      if (cur.stopVal === L.WALL) msg += "壁（番兵）で走査が止まる。";
+      if (s3k === 8) msg += `8 方向を調べ終えた。返る石は ${flipped.length} 個で、1 個以上あるので c5 は合法手である。`;
+    }
+    $("s3-status").textContent = msg;
+    $("s3-next").disabled = s3k >= 8;
+  }
+  $("s3-next").addEventListener("click", () => { s3k++; s3(); });
+  $("s3-reset").addEventListener("click", () => { s3k = 0; s3(); });
+
+  // ---------------------------------------------------------------- §4
+  const F4 = L.flips(B3, P3, 1);
+  const REC = [{ p: P3, kind: "置いた位置" }, ...F4.map((q) => ({ p: q, kind: "返した石" }))];
+  let s4k = 0;
+  function s4() {
+    const n = REC.length;
+    const pushed = s4k <= n ? s4k : 2 * n - s4k;      // records on the stack
+    const B = B3.slice();
+    REC.slice(0, pushed).forEach((r) => (B[r.p] = 1));
+    const changed = s4k === 0 ? null : s4k <= n ? REC[s4k - 1] : REC[2 * n - s4k];
+    drawBoard($("s4-board"), B, { marks: changed ? { [changed.p]: "m-focus" } : {} });
+    const st = $("s4-stack");
+    clear(st);
+    const items = REC.slice(0, pushed).reverse();
+    if (!items.length) { const li = document.createElement("li"); li.className = "empty"; li.textContent = "（空）"; st.appendChild(li); }
+    items.forEach((r, i) => { const li = document.createElement("li"); li.textContent = `${r.kind} ${L.nm(r.p)}`; if (i === 0) li.className = "top"; st.appendChild(li); });
+    let msg;
+    if (s4k === 0) msg = `黒が c5 に打つ。§3 で求めた返せる石の一覧は ${F4.map(L.nm).join("・")}。この一覧をそのまま使う。`;
+    else if (s4k === 1) msg = "着手: c5 を黒にし、記録に「置いた位置 c5」を積む。";
+    else if (s4k <= n) msg = `着手: 一覧の ${L.nm(changed.p)} を黒にし、記録に「返した石 ${L.nm(changed.p)}」を積む。` + (s4k === n ? "着手が終わった。探索なら、ここで先の局面を調べる。" : "");
+    else if (s4k < 2 * n) msg = `取り消し: 記録の一番上「返した石 ${L.nm(changed.p)}」を取り出し、${L.nm(changed.p)} を、打った黒の相手の色（白）に戻す。`;
+    else msg = "取り消し: 最後の記録「置いた位置 c5」を取り出し、c5 を空きに戻す。記録が空になり、打つ前の局面に戻った。";
+    $("s4-status").textContent = msg;
+    $("s4-next").disabled = s4k >= 2 * n;
+    $("s4-next").textContent = s4k < n ? "次へ（着手）" : "次へ（取り消し）";
+  }
+  $("s4-next").addEventListener("click", () => { s4k++; s4(); });
+  $("s4-reset").addEventListener("click", () => { s4k = 0; s4(); });
+
+  // ---------------------------------------------------------------- §5
+  const IMPL_NAME = { ok: "正しい実装", wrap: "壁を置かず幅 8 で並べた実装", flipAll: "着手で挟めない方向も返す実装", endByFull: "盤が埋まったら終局とする実装" };
+  const s5cache = {};
+  function s5results(key) {
+    if (!s5cache[key]) s5cache[key] = L.CASES.map((c) => { const got = c.run(L.IMPLS[key]); return { ...c, got, ok: got === c.expected }; });
+    return s5cache[key];
+  }
+  function s5(key) {
+    pressGroup("data-impl", key);
+    const rows = s5results(key);
+    $("s5-body").innerHTML = rows.map((r) =>
+      `<tr class="${r.ok ? "" : "ng-row"}"><td>${r.pos}</td><td>${r.what}</td><td>${r.expected}</td><td>${r.got}</td>` +
+      `<td class="${r.ok ? "ok" : "ng"}">${r.ok ? "一致" : "不一致"}</td></tr>`).join("");
+    const bad = rows.filter((r) => !r.ok);
+    const F = L.FIG51;
+    let B, opt = {}, legend = "", msg;
+    if (key === "ok") {
+      B = L.board(F.a.black, F.a.white);
+      opt.dots = { [L.idx("c5")]: "" };
+      legend = "図 5-1 (a)。黄色の印: 黒の合法手";
+      msg = "すべてのケースが期待どおりになった。どのケースも、正しい実装では一致する。";
+    } else if (key === "wrap") {
+      B = L.board(F.a.black, F.a.white);
+      const got = L.IMPLS.wrap.legal(F.a.black, F.a.white, 1);
+      opt.dots = {};
+      got.forEach((s) => (opt.dots[L.idx(s)] = s === "c5" ? "" : "bad"));
+      opt.marks = { [L.idx("h4")]: "m-scan", [L.idx("g4")]: "m-stop" };
+      legend = "図 5-1 (a)。赤の印: 誤って合法手に入ったマス　水色・白の枠: 回り込んで挟んだと判定した石";
+      msg = "幅 8 の 1 次元配列では、a5（添字 32）から左へ −1 進むと添字 31、すなわち前の行の h4 になる。h4 の白の先に g4 の黒があるので、挟めると判定して a5 を合法手に入れる。";
+    } else if (key === "flipAll") {
+      const got = L.IMPLS.flipAll.changed(F31.black, F31.white, 1, "c5");
+      B = L.board(F31.black, F31.white);
+      B[P3] = 1;
+      got.forEach((s) => (B[L.idx(s)] = 1));
+      opt.marks = {};
+      got.forEach((s) => (opt.marks[L.idx(s)] = F4.includes(L.idx(s)) ? "m-flip" : "m-bad"));
+      legend = "図 3-1 で黒が c5 に打った後。橙の枠: 正しく返った石　赤の枠: 返してはいけない石";
+      msg = "上と下は相手の石の直後が空き・壁で挟めていないが、この実装は相手の石が続く方向をすべて返す。初期局面の d3 では挟めない方向が無いので、誤りがあっても一致してしまう。";
+    } else {
+      B = L.board(F.c.black, F.c.white);
+      legend = "図 5-1 (c)。黒にも白にも合法手が無い";
+      msg = "黒も白も打てないが、空きが残っているので終局と判定しない。黒がパスし、白もパスし、と繰り返して対局が終わらない。";
+    }
+    drawBoard($("s5-board"), B, opt);
+    $("s5-legend").textContent = legend;
+    if (bad.length) msg = `${IMPL_NAME[key]}: 不一致は ${bad.length} 件（${bad.map((r) => r.short).join("・")}）。` + msg;
+    const perftRow = rows[rows.length - 1];
+    if (key !== "ok") msg += perftRow.ok
+      ? "局面数は一致するので、局面数だけではこの誤りは見つからない。"
+      : "局面数もずれるが、どの処理が誤っているかは、ずれた数からは分からない。";
+    $("s5-status").textContent = msg;
+  }
+  document.querySelectorAll("[data-impl]").forEach((b) => b.addEventListener("click", () => s5(b.dataset.impl)));
+
+  // ---------------------------------------------------------------- §6
+  const COLX = [0, 112, 234, 356, 478];      // left edge of the box for ply 1..4 (index 1..4)
+  const ROWY = { f1: 30, g6: 168 };
+  function s6() {
+    const n = Number($("s6-n").value);
+    $("s6-nv").textContent = n;
+    const lines = L.rootLines(L.FIG63.black, L.FIG63.white, n);
+    const full = L.rootLines(L.FIG63.black, L.FIG63.white, 4);
+    const best = lines.reduce((a, l) => (l.value > a.value ? l : a));
+    const svg = $("s6-svg");
+    clear(svg);
+    const ah = arrowDefs(svg);
+    [1, 2, 3, 4].forEach((k) => el(svg, "text", { x: COLX[k] + 54, y: 16, class: "t14" }, `${k} 手目`));
+    // Root.
+    el(svg, "rect", { x: 6, y: 112, width: 92, height: 60, rx: 4, class: "svg-hl" });
+    el(svg, "text", { x: 52, y: 134, class: "t15" }, "現局面");
+    el(svg, "text", { x: 52, y: 155, class: "t14b" }, `黒番 ${signed(best.value)}`);
+    el(svg, "text", { x: 52, y: 192, class: "t14" }, "黒が大きい");
+    el(svg, "text", { x: 52, y: 210, class: "t14" }, "方を選ぶ");
+    full.forEach((fl) => {
+      const key = L.nm(fl.move), y = ROWY[key], line = lines.find((l) => l.move === fl.move);
+      const chosen = line === best;
+      el(svg, "path", { d: `M 98 142 L ${COLX[1] - 2} ${y + 25}`, class: chosen ? "svg-arrow" : "svg-line", ...(chosen ? { "marker-end": ah } : {}) });
+      fl.nodes.forEach((nd, i) => {
+        const k = i + 1, x = COLX[k], read = k <= n;
+        const shown = line.nodes[i];
+        if (i > 0) el(svg, "path", { d: `M ${COLX[k - 1] + 108} ${y + 25} L ${x} ${y + 25}`, class: "svg-line" + (read ? "" : " n-dash") });
+        el(svg, "rect", { x, y, width: 108, height: 50, rx: 4, class: !read ? "svg-cell-plain n-dash" : i === 0 && chosen ? "svg-hl" : "svg-cell" });
+        const mv = nd.move === null ? `${COLOR[nd.who]} パス` : `${COLOR[nd.who]} ${L.nm(nd.move)}`;
+        el(svg, "text", { x: x + 54, y: y + 21, class: "t15" + (read ? "" : " t-faint") }, mv);
+        el(svg, "text", { x: x + 54, y: y + 41, class: "t14" + (read ? "" : " t-faint") }, `黒${nd.b}・白${nd.w}`);
+        if (read && shown) {
+          const tag = shown.kind === "eval" ? "（評価）" : shown.kind === "end" ? "（終局）" : "";
+          el(svg, "text", { x: x + 54, y: y + 68, class: "t14b t-halo" }, `${COLOR[shown.side]}番 ${signed(shown.v)}${tag}`);
+        }
+      });
+    });
+    const cutX = COLX[n] + 108 + 7;
+    el(svg, "path", { d: `M ${cutX} 24 L ${cutX} 236`, class: "svg-line n-dash", style: "stroke: var(--c-warn)" });
+    el(svg, "text", { x: Math.min(cutX + 4, 596), y: 254, class: "t14b", style: `text-anchor:${cutX > 420 ? "end" : "start"}; fill: var(--c-warn)` }, "ここで読むのを止める");
+
+    // Status: the line whose value changed from the previous depth, followed from its last node to the root.
+    const prev = n > 1 ? L.rootLines(L.FIG63.black, L.FIG63.white, n - 1) : null;
+    const changed = prev ? lines.filter((l) => prev.find((q) => q.move === l.move).value !== l.value) : [];
+    const describe = (l) => {
+      const ns = l.nodes, last = ns[ns.length - 1];
+      let s = `${L.nm(l.move)} の進行は ${ns.length} 手目の局面（${COLOR[last.side]}番、黒 ${last.b}・白 ${last.w}）で${last.kind === "end" ? "終局" : "深さが尽きて評価"}し、${COLOR[last.side]}番から見て ${signed(last.v)}。`;
+      for (let i = ns.length - 2; i >= 0; i--) s += `${i === ns.length - 2 ? "1 つ前" : "その前"}の${COLOR[ns[i].side]}番は符号を反転して ${signed(ns[i].v)}。`;
+      return s + `根の黒番は ${signed(l.value)} と受け取る。`;
+    };
+    let msg = "";
+    if (n === 1) msg = "数は石数の差で、その局面の手番の側から見た値である。黒番 +5 なら黒が 5 個多く、白番 −1 なら白が 1 個少ない。深さ 1 では、黒が打った直後の局面を評価する。" + lines.map(describe).join("");
+    else if (!changed.length) msg = `深さ ${n} でも値は変わらない。どちらの進行も終局まで読み切っている。`;
+    else msg = `深さを ${n} にすると、${changed.map(describe).join("")}`;
+    msg += `黒は ${lines.map((l) => `${L.nm(l.move)} ${signed(l.value)}`).join("・")} のうち大きい ${L.nm(best.move)} を選ぶ。`;
+    if (n === 2) msg += "g6 の進行は、白のパスで深さを使い切り、黒が f1 に打つ前の局面で止まる。";
+    $("s6-status").textContent = msg;
+  }
+  $("s6-n").addEventListener("input", s6);
+
+  // ---------------------------------------------------------------- §7
+  const MIDX = { A: 160, B: 330, C: 500 }, LEAFDX = 42, ROW7 = { root: 14, mid: 88, leaf: 172 }, MIDH = 52;
+  const range = (r) => `(${minus(r[0])}, ${minus(r[1])})`;
+  function s7(order) {
+    pressGroup("data-s7", order);
+    const r = L.alphabeta(order);
+    const svg = $("s7-svg");
+    clear(svg);
+    const ah = arrowDefs(svg);
+    el(svg, "text", { x: 6, y: ROW7.root + 22, class: "t14b", style: "text-anchor:start" }, "根（自分）");
+    el(svg, "text", { x: 6, y: ROW7.mid + 31, class: "t14b", style: "text-anchor:start" }, "相手の局面");
+    el(svg, "text", { x: 6, y: ROW7.leaf + 22, class: "t14b", style: "text-anchor:start" }, "末端");
+    const rootX = MIDX.B;
+    ["A", "B", "C"].forEach((m) => {
+      const chosen = m === r.best;
+      el(svg, "path", chosen ? { d: `M ${MIDX[m]} ${ROW7.mid} L ${rootX} ${ROW7.root + 34}`, class: "svg-arrow", "marker-end": ah }
+                             : { d: `M ${rootX} ${ROW7.root + 34} L ${MIDX[m]} ${ROW7.mid}`, class: "svg-line" });
+      [1, 2].forEach((j) => {
+        const lx = MIDX[m] + (j === 1 ? -LEAFDX : LEAFDX), nm = m + j, rec = r.rec[nm];
+        el(svg, "path", { d: `M ${MIDX[m]} ${ROW7.mid + MIDH} L ${lx} ${ROW7.leaf}`, class: "svg-line" + (rec.pruned ? " n-dash" : "") });
+      });
+    });
+    ["A", "B", "C"].forEach((m) => {
+      const rec = r.rec[m], chosen = m === r.best;
+      el(svg, "rect", { x: MIDX[m] - 50, y: ROW7.mid, width: 100, height: MIDH, rx: 4, class: chosen ? "svg-hl" : "svg-cell" });
+      el(svg, "text", { x: MIDX[m], y: ROW7.mid + 21, class: "t15" }, `${"①②③"[order.indexOf(m)]} ${m}: ${minus(rec.value)}`);
+      el(svg, "text", { x: MIDX[m], y: ROW7.mid + 43, class: "t14" }, range(rec.recv));
+      [1, 2].forEach((j) => {
+        const lx = MIDX[m] + (j === 1 ? -LEAFDX : LEAFDX), nm = m + j, lr = r.rec[nm];
+        el(svg, "rect", { x: lx - 37, y: ROW7.leaf, width: 74, height: 34, rx: 4, class: lr.pruned ? "svg-cell-plain n-dash" : "svg-cell" });
+        el(svg, "text", { x: lx, y: ROW7.leaf + 23, class: "t15" + (lr.pruned ? " t-faint" : "") }, `${nm}: ${lr.value}`);
+        el(svg, "text", { x: lx, y: ROW7.leaf + 54, class: lr.pruned ? "t14b" : "t14", style: lr.pruned ? "fill: var(--c-warn)" : "" }, lr.pruned ? "刈られる" : range(lr.recv));
+      });
+    });
+    el(svg, "rect", { x: rootX - 50, y: ROW7.root, width: 100, height: 34, rx: 4, class: "svg-hl" });
+    el(svg, "text", { x: rootX, y: ROW7.root + 23, class: "t15" }, `根: ${minus(r.value)}`);
+    el(svg, "text", { x: rootX + 58, y: ROW7.root + 23, class: "t14", style: "text-anchor:start" }, range(r.rec["根"].recv));
+
+    const first = order[0], firstV = -r.rec[first].value;
+    let msg = `根は最初に ${first} を (−∞, +∞) で調べ、子の値 ${minus(firstV)} を得て α = ${minus(firstV)}。以降の手には、符号を反転して入れ替えた (−∞, ${minus(-firstV)}) が渡る。`;
+    if (order === "CAB") msg += "最善の C を先に調べたので、α が最初から 4 になっている。";
+    r.cuts.forEach((c) => {
+      msg += `${c.node} は ${c.child} から子の値 ${minus(c.alpha)} を得た時点で α = ${minus(c.alpha)} ≥ β = ${minus(c.beta)} となり、残りの子を調べずに戻る。`;
+    });
+    order.split("").slice(1).forEach((m) => {
+      if (!r.cuts.find((c) => c.node === m)) msg += `${m} は子の値が β に届かないので、子を 2 つとも調べる。`;
+    });
+    msg += `刈られる末端は ${r.pruned.length} 個（${r.pruned.join("・")}）。根の値 ${r.value} と選ぶ手 ${r.best} は、刈らずに全部調べた場合と同じである。`;
+    $("s7-status").textContent = msg;
+  }
+  document.querySelectorAll("[data-s7]").forEach((b) => b.addEventListener("click", () => s7(b.dataset.s7)));
+
+  // ---------------------------------------------------------------- §8
+  function s8(mode) {
+    pressGroup("data-s8", mode);
+    const F = L.FIG82, e = L.evaluate(F.black, F.white, mode);
+    const labels = {};
+    e.pb.concat(e.pw).forEach((x) => (labels[L.idx(x.s)] = minus(x.v)));
+    drawBoard($("s8-board"), L.board(F.black, F.white), { labels });
+    const term = (x) => (mode === "count" ? x.s : `${x.s} (${minus(x.v)})`);
+    const sumLine = (who, parts, s) => `<p>${who}の分: ${parts.map(term).join(" + ")}${mode === "count" ? ` → ${s} 個` : ` = ${minus(s)}`}</p>`;
+    $("s8-sum").innerHTML = sumLine("黒", e.pb, e.sb) + sumLine("白", e.pw, e.sw) +
+      `<p>黒から見た値 = 黒の分 − 白の分 = ${minus(e.sb)} − ${e.sw < 0 ? "(" + minus(e.sw) + ")" : e.sw} = <span class="big">${signed(e.value)}</span></p>`;
+    $("s8-status").textContent = mode === "count"
+      ? `石を 1 個 1 と数えると、黒 ${e.sb} 個・白 ${e.sw} 個で、黒から見て ${signed(e.value)}。黒が有利に見える。`
+      : `図 8-1 の重みで数えると、黒は X 打ちのマス b2（−80）があって ${minus(e.sb)}、白は隅の a1（100）があって ${e.sw}。黒から見て ${signed(e.value)} で、白が大きく有利と判定される。`;
+  }
+  document.querySelectorAll("[data-s8]").forEach((b) => b.addEventListener("click", () => s8(b.dataset.s8)));
+
+  // ---------------------------------------------------------------- #check
+  if (location.hash === "#check") {
+    const rows = L.CHECKS.map((c) => {
+      let actual, ok;
+      try { actual = c.actual(); ok = JSON.stringify(actual) === JSON.stringify(c.expected); } catch (err) { actual = String(err); ok = false; }
+      return { ok, html: `<tr><td>${ok ? "一致" : "<strong>不一致</strong>"}</td><td>${c.source}</td><td><code>${JSON.stringify(actual)}</code></td><td><code>${JSON.stringify(c.expected)}</code></td></tr>` };
+    });
+    const n = rows.filter((x) => x.ok).length;
+    $("check-result").innerHTML =
+      `<div class="table-block"><p class="table-caption">照合の結果（#check）: ${n} / ${rows.length} 件一致</p><div class="table-scroll"><table class="check-table">` +
+      `<thead><tr><th>結果</th><th>出典</th><th>実際</th><th>期待</th></tr></thead><tbody>${rows.map((x) => x.html).join("")}</tbody></table></div></div>`;
+  }
+
+  s1();
+  s2();
+  s3();
+  s4();
+  s5("ok");
+  s6();
+  s7("ABC");
+  s8("count");
+})();
+</script>
+</body>
+</html>
