@@ -17,6 +17,7 @@
 | `.claude/skills/class-syllabus-parse/` | シラバス解析スキル（後続スキルの共通前処理） |
 | `.claude/skills/class-test/` | テスト問題生成スキル |
 | `.claude/skills/class-material/` | 授業解説ページ（HTML）生成スキル |
+| `.claude/skills/class-keypoints/` | 要点ページ（解説ページの要点を動く例で示す HTML）生成スキル |
 | `specs/` | スキル間の共有契約（出力レイアウト・スキーマ・対話規約） |
 | `.github/workflows/pages.yml` | 授業資料の GitHub Pages 公開ワークフロー |
 | `scripts/build_index.py` | 公開サイトの資料一覧ページ生成（Pages デプロイ時に実行） |
@@ -60,6 +61,7 @@ https://[owner].github.io/[repo]/[YYYY]/[教科名]/class[週番号]_[テーマ]
 - **既存シラバスを流用する**: `class-test` / `class-material` から直接入る
   - 初回実行時に `class-syllabus-parse`（シラバス解析の共通前処理）が自動案内される
 - **授業の解説資料を作る**: `class-material` から入る（当該回より前の小テストが作成済みであることが望ましい）
+- **解説ページの要点を動く例で示す**: 解説ページが完成した後に `class-keypoints` を使う（シラバス解析は不要）
 
 ```mermaid
 flowchart TD
@@ -67,6 +69,7 @@ flowchart TD
     P --> T[class-test<br/>テスト生成]
     P --> M[class-material<br/>解説ページ生成]
     T -.出題論点を参照.-> M
+    M --> K[class-keypoints<br/>要点ページ生成]
 ```
 
 補足:
