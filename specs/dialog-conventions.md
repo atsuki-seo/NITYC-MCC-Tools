@@ -10,6 +10,7 @@
 - `class-syllabus-parse`
 - `class-test`
 - `class-material`
+- `class-keypoints`
 
 ---
 

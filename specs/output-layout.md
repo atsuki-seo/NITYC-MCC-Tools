@@ -1,6 +1,6 @@
 # 出力ディレクトリ・ファイル命名規約
 
-`output/` 配下のディレクトリ構造とファイル命名の**共有契約**。複数スキル（`class-syllabus` / `class-test` / `class-material`）が読み書きするファイルパスの正本である。
+`output/` 配下のディレクトリ構造とファイル命名の**共有契約**。複数スキル（`class-syllabus` / `class-test` / `class-material` / `class-keypoints`）が読み書きするファイルパスの正本である。
 
 このファイルは「誰が書いて誰が読むか」の契約を一元管理する。各スキルのリファレンスに同じパス規約を二重記述せず、必ず本ファイルを参照すること。
 
@@ -10,6 +10,7 @@
 - `class-syllabus-parse`: ファイル出力なし。`output/` 配下の glob 探索のみ
 - `class-test`: テスト関連ファイルの出力先
 - `class-material`: 解説ページ（HTML）と共通アセットの出力先。`tests/` 配下を読み取り参照する
+- `class-keypoints`: 要点ページ（HTML）の出力先。解説ページを読み取り、目次の後に要点ページへのリンクを加える
 
 ---
 
@@ -32,7 +33,8 @@ output/
         ├── assets/
         │   ├── material.css                ← 共通CSS（全回で共有）
         │   └── kousho.svg                  ← 校章
-        └── class[週番号]_[テーマ].html
+        ├── class[週番号]_[テーマ].html
+        └── class[週番号]_[テーマ]_要点.html  ← class-keypoints 出力
 ```
 
 ### 1.1 科目フォルダ名
@@ -126,6 +128,14 @@ https://[owner].github.io/[repo]/[YYYY]/[教科名]/class[週番号]_[テーマ]
 
 `class-material` は `tests/[テスト名]/[テスト名]_確認用.md` と `_解説.md` を**読み取り**、直近の小テストの出題論点を解説ページに織り込む。
 
+### 2.4 class-keypoints
+
+| ファイル | 役割 | 生成者 | 参照者 |
+|---------|------|--------|--------|
+| `materials/class[週番号]_[テーマ]_要点.html` | 要点ページ（各節の要点と動く例） | class-keypoints | （教員が投影・学生が閲覧） |
+
+要点ページは `materials/assets/` の共通アセットを再利用し、新たなアセットは置かない。親の解説ページは `<head>` の `<meta name="parent-material">` で示す。
+
 ---
 
 ## 3. ファイル名サフィックス規約
@@ -145,6 +155,7 @@ https://[owner].github.io/[repo]/[YYYY]/[教科名]/class[週番号]_[テーマ]
 |------|------|-----------|
 | `class[週番号]_[テーマ].html` | 授業解説ページ | class-material |
 | `class[開始]-[終了]_[テーマ].html` | 複数週にまたがる解説ページ | class-material |
+| `class[週番号]_[テーマ]_要点.html` | 要点ページ（回次とテーマは親の解説ページと同じ） | class-keypoints |
 
 週番号はゼロ埋め2桁とする（`class01`, `class03`, `class01-02`）。
 
