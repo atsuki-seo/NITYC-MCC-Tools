@@ -72,7 +72,7 @@
 <div id="check-result"></div>
 
 <p>
-  「<a href="class11_ゲーム木探索.html">ゲーム木探索（ミニマックス法）・リバーシプログラム導入</a>」の各節を、
+  「ゲーム木探索（ミニマックス法）・リバーシプログラム導入」の各節を、
   リバーシに置き換えて「要は」の一言にまとめた。黒を自分（CPU）、白を相手とする。
   各節は、要は（リバーシで言うと）→ 解説ページの図を動かす例 → 用語での言い方、の順に並ぶ。節の番号は解説ページと同じである。
 </p>
@@ -87,6 +87,13 @@
     <li><a href="#s5">悪い返しが 1 つ見つかれば、その手は候補から外す</a></li>
   </ol>
 </details>
+
+<div class="note">
+  <span class="label">解説ページ</span>
+  <p>
+    各節の詳しい説明・図・確認問題は、解説ページ「<a href="class11_ゲーム木探索.html">ゲーム木探索（ミニマックス法）・リバーシプログラム導入</a>」にある。
+  </p>
+</div>
 
 <!-- ============ 1 ============ -->
 <section id="s1">
@@ -135,7 +142,7 @@
       <button type="button" class="xp-btn" id="s3-reset">最初から</button>
     </div>
     <figure>
-      <svg id="s3-svg" viewBox="0 0 580 230" role="img" aria-label="図3-1の木。黒の手A・B・Cの後に白の返しが3通りずつあり、黒から見た点数は手Aの下が3・12・8、手Bの下が2・4・6、手Cの下が14・5・2"></svg>
+      <svg id="s3-svg" viewBox="0 0 580 230" role="img" aria-label="図3-1の木。黒の手A・B・Cの後に白の返しが3通りずつあり、局面の点数は手Aの下が3・12・8、手Bの下が2・4・6、手Cの下が14・5・2"></svg>
     </figure>
     <p class="xp-status" id="s3-status" aria-live="polite"></p>
   </div>
@@ -437,7 +444,7 @@ const Logic = (() => {
     return pos;
   }
   const rowY = [24, 104, 184];
-  const ROWS = [[24, "黒の番：大きい方"], [104, "白の番：小さい方"], [184, "黒から見た点数"]];
+  const ROWS = [[24, "黒の番：大きい方"], [104, "白の番：小さい方"], [184, "局面の点数"]];
 
   // ---------------------------------------------------------------- §3
   const s3 = { step: 0, root: L.buildTree(L.FIG31) };
@@ -564,12 +571,16 @@ const Logic = (() => {
       msg = `白に黒の点数が ${c.best} になる返しがあるので、${n.name} は ${c.best} 以下と決まり、A の ${fmt(c.alpha)} に届かない。${n.name} は候補から外し、白の残り ${c.pruned.length} 通りの返しは調べない。`;
     } else {
       const leaf = applied.slice(s5.stops[s5.step - 1]).find((e) => e.t === "leaf");
-      msg = `白の返しの後の局面を評価すると ${leaf.value}（${leaves} つ目）。`;
+      msg = `白の返しの後の局面の点数は ${leaf.value}（調べた局面は ${leaves} つ目）。`;
       const ex = applied.slice(s5.stops[s5.step - 1]).filter((e) => e.t === "exit" && e.parent === t.id);
-      if (ex.length && !finished) msg += `${nodes[ex[0].id].text.split("：")[0]} は ${fmt(alphaRoot)} に決まった。黒は少なくとも ${fmt(alphaRoot)} は取れると分かった。`;
+      if (ex.length && !finished) {
+        const nm = nodes[ex[0].id].text.split("：")[0], v = fmt(ex[0].value);
+        msg += `${nm} の下の白の返しを全部見た。白は一番小さい ${v} になる返しを選ぶので、${nm} を打つと点数は ${v} になる。` +
+               `黒は ${nm} を打てば ${fmt(alphaRoot)} は確保できるので、残りの手は ${fmt(alphaRoot)} より良くなるかだけを調べればよい。`;
+      }
     }
     if (finished && s5.step > 0) msg += "　";
-    if (finished) msg += `黒は A を打ち、点数は ${done[t.id].v}。全部調べた場合（§3）と同じ答えを、9 局面中 ${leaves} 局面の評価で出した。`;
+    if (finished) msg += `黒は A を打ち、点数は ${done[t.id].v}。全部調べた場合（§3）と同じ答えを、9 局面中 ${leaves} 局面に点数を付けるだけで出した。`;
     $("s5-status").textContent = msg;
     $("s5-next").disabled = $("s5-all").disabled = finished;
   }
