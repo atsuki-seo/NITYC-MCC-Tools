@@ -1,0 +1,1644 @@
+<!DOCTYPE html>
+<!--
+  Companion page to class10-11_トップダウン構文解析とボトムアップ構文解析.html.
+
+  Intent: each section states its point first, lets the reader step one live
+  example with a single control, and closes with one line. Every section uses
+  the parent page's grammar G and, wherever the parent does, the input
+  1 + 2 * 3. Nothing on screen is typed in by hand: the logic script runs the
+  parsers the parent describes (recursive descent, LL(1) with FIRST/FOLLOW,
+  shift-reduce with LR(0)/SLR(1) tables), and CHECKS compare those runs with the
+  parent's figures, tables and prose (open the page with #check).
+
+  Not in the parent page (each is also stated on screen):
+    - The phrase "電卓の式" for the expressions of grammar G.
+    - Section 1: the top-down order in which the nodes of figure 1-1 are
+      filled (the order of a leftmost derivation). The bottom-up order is the
+      parent's figure 6-2.
+    - Section 8: the items of the LR state in which ( 1 + 2 fails, listed to
+      show where the improved message of table 8-2 comes from.
+    - Section 9: inputs typed by the reader beyond table 9-1, and the way the
+      unexpected token is named in those messages (for example "数 2").
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="parent-material" content="class10-11_トップダウン構文解析とボトムアップ構文解析.html">
+<title>トップダウン構文解析とボトムアップ構文解析 — 要点と動く例 | コンパイラ</title>
+<link rel="icon" href="assets/kousho.svg">
+<link rel="stylesheet" href="assets/material.css">
+<style>
+  .lead { font-size: 0.95rem; }
+  .flow {
+    display: flex; flex-wrap: wrap; gap: 0.3rem 0.4rem; align-items: center;
+    font-size: 0.75rem; margin: 0.8rem 0 0; padding: 0; list-style: none;
+  }
+  .flow li { margin: 0; }
+  .flow a {
+    display: inline-block; padding: 0.15rem 0.6rem; border: 1px solid var(--c-accent);
+    border-radius: 1rem; color: var(--c-accent); text-decoration: none; background: var(--c-surface);
+  }
+  .flow .arrow { color: var(--c-muted); }
+
+  .point {
+    border-left: 6px solid var(--c-accent); background: var(--c-accent-soft);
+    padding: 0.8rem 1rem; border-radius: 0 0.3rem 0.3rem 0; margin: 0 0 1rem; font-size: 0.92rem;
+  }
+  .point p { margin: 0.35rem 0; }
+  .point p:first-of-type { margin-top: 0; }
+  .point p:last-child { margin-bottom: 0; }
+  .tag {
+    display: block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; color: var(--c-accent);
+    margin-bottom: 0.2rem;
+  }
+  .demo {
+    border: 1px solid var(--c-line); border-radius: 0.4rem; padding: 0.8rem 0.9rem;
+    background: var(--c-bg); margin: 0; min-width: 0;
+  }
+  .demo .tag { color: var(--c-quiz); }
+  .how { font-size: 0.8rem; color: var(--c-muted); margin: 0 0 0.6rem; }
+  .takeaway { font-size: 0.9rem; margin: 1rem 0 0; padding-left: 1.4em; text-indent: -1.4em; }
+  .takeaway::before { content: "→ "; color: var(--c-accent); font-weight: 700; }
+  .more { font-size: 0.72rem; text-align: right; margin: 0.6rem 0 0; }
+  .more a { color: var(--c-muted); }
+  .note-src { font-size: 0.66rem; color: var(--c-muted); margin: 0.3rem 0 0.5rem; }
+
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: 0 0 0.6rem;
+    font-size: 0.78rem;
+  }
+  .controls .lbl { color: var(--c-muted); }
+  button.chip {
+    font: inherit; font-size: 0.72rem; line-height: 1.5; padding: 0.2rem 0.7rem; min-height: 2.2rem;
+    border: 1px solid var(--c-accent); border-radius: 1rem; background: var(--c-surface);
+    color: var(--c-accent); cursor: pointer;
+  }
+  button.chip[aria-pressed="true"] { background: var(--c-accent); color: var(--c-surface); }
+  button.chip.go { font-weight: 700; }
+  button.chip:disabled { opacity: 0.4; cursor: default; }
+  button.chip:focus-visible, input:focus-visible { outline: 3px solid var(--c-accent); outline-offset: 2px; }
+  input.expr {
+    font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; font-size: 0.8rem;
+    padding: 0.25rem 0.5rem; border: 1px solid var(--c-line); border-radius: 0.3rem;
+    background: var(--c-surface); color: var(--c-text); width: 100%; max-width: 12rem;
+  }
+  .stage { overflow-x: auto; overflow-y: hidden; margin: 0.3rem 0; }
+  .status {
+    font-size: 0.8rem; margin: 0.6rem 0 0; padding: 0.45rem 0.7rem; border-radius: 0.3rem;
+    background: var(--c-code-bg); min-height: 2.4em; line-height: 1.7;
+  }
+  .status.err { border-left: 4px solid var(--c-warn); }
+  .grammar {
+    font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; font-size: 0.68rem;
+    white-space: pre; overflow-x: auto; background: var(--c-code-bg); padding: 0.4rem 0.6rem;
+    border-radius: 0.3rem; margin: 0 0 0.6rem; line-height: 1.6;
+  }
+  .rowlbl { font-size: 0.62rem; color: var(--c-muted); margin-right: 0.35rem; white-space: nowrap; }
+  .line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem; margin: 0.3rem 0; }
+
+  /* symbols: filled = nonterminal, outlined = terminal */
+  .sym {
+    display: inline-block; min-width: 1.6em; padding: 0 0.3em;
+    text-align: center; border: 2px solid var(--c-line); border-radius: 0.25em;
+    font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; font-size: 0.7rem; line-height: 1.6;
+    background: var(--c-surface);
+  }
+  .sym.nt { background: var(--c-accent-soft); border-color: var(--c-accent); }
+  .sym.hl { background: var(--c-warn-soft); border-color: var(--c-warn); font-weight: 700; }
+  .sym.dim { color: var(--c-muted); border-style: dashed; }
+  .sym.bad { background: var(--c-warn-soft); border-color: var(--c-warn); border-style: dashed; font-weight: 700; }
+
+  /* token strip */
+  .toks { display: flex; flex-wrap: wrap; gap: 0.2rem; align-items: center; margin: 0.3rem 0; }
+  .tk {
+    font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; font-size: 0.72rem;
+    min-width: 1.7em; text-align: center; padding: 0 0.3em; line-height: 1.6;
+    border: 2px solid var(--c-line); border-radius: 0.25em; background: var(--c-surface);
+  }
+  .tk.done { color: var(--c-muted); border-style: dashed; }
+  .tk.cur { border-color: var(--c-warn); background: var(--c-warn-soft); font-weight: 700; }
+  .tk.bad { border-color: var(--c-warn); background: var(--c-warn-soft); font-weight: 700; border-style: dashed; }
+
+  /* tree figures (SVG). Text is 16px in user units; the SVG never shrinks below 0.875x. */
+  svg.tv { max-width: 100%; height: auto; display: block; }
+  .tv .tv-edge { stroke: var(--c-muted); stroke-width: 1.6; }
+  .tv .n-nt, .tv .n-fn { fill: var(--c-accent-soft); stroke: var(--c-accent); stroke-width: 2; }
+  .tv .n-t { fill: var(--c-surface); stroke: var(--c-line); stroke-width: 2; }
+  .tv .n-op { fill: var(--c-surface); stroke: var(--c-accent); stroke-width: 2; }
+  .tv .n-eps { fill: none; stroke: var(--c-muted); stroke-width: 2; stroke-dasharray: 4 3; }
+  .tv .n-hl { fill: var(--c-warn-soft); stroke: var(--c-warn); stroke-width: 3; }
+  .tv .n-act { fill: var(--c-accent-soft); stroke: var(--c-accent); stroke-width: 4; }
+  .tv .tv-lab { fill: var(--c-text); font-size: 16px; text-anchor: middle; font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; }
+  .tv .tv-badge { fill: var(--c-quiz); font-size: 16px; font-weight: 700; text-anchor: start; }
+  .tv .tv-sub { fill: var(--c-muted); font-size: 16px; text-anchor: middle; }
+  .tv .new { animation: pop 0.35s ease-out both; }
+  @keyframes pop { from { opacity: 0; } to { opacity: 1; } }
+
+  /* section 2: stacked calls per token, and a code listing */
+  .two { display: flex; flex-wrap: wrap; gap: 0.8rem 1.2rem; align-items: flex-end; }
+  .two > * { min-width: 0; max-width: 100%; }
+  ol.code {
+    list-style: none; padding: 0.4rem 0.3rem; margin: 0; background: var(--c-code-bg); border-radius: 0.3rem;
+    font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; font-size: 0.62rem; line-height: 1.7;
+  }
+  ol.code li { margin: 0; padding: 0 0.4rem; white-space: pre; border-left: 4px solid transparent; }
+  ol.code li.head { color: var(--c-muted); }
+  ol.code li.past { border-left-color: var(--c-accent); background: var(--c-accent-soft); }
+  ol.code li.now { border-left-color: var(--c-warn); background: var(--c-warn-soft); font-weight: 700; }
+  .cols { display: flex; gap: 0.35rem; align-items: flex-end; }
+  .col { display: flex; flex-direction: column-reverse; align-items: stretch; gap: 0.1rem; width: 3.1rem; }
+  .col .cell {
+    font-size: 0.56rem; text-align: center; line-height: 1.45; border: 1.5px solid var(--c-accent);
+    background: var(--c-accent-soft); border-radius: 0.15rem;
+  }
+  .col .cell.top { background: var(--c-warn-soft); border-color: var(--c-warn); border-width: 2.5px; font-weight: 700; }
+  .col .cnt { font-size: 0.56rem; text-align: center; color: var(--c-muted); }
+  .col .tk { margin-top: 0.2rem; }
+
+  /* section 3 */
+  .calls { display: flex; flex-direction: column-reverse; gap: 0.15rem; }
+  .calls .cell {
+    font-size: 0.62rem; border: 1.5px solid var(--c-accent); background: var(--c-accent-soft);
+    border-radius: 0.15rem; padding: 0 0.5rem; white-space: nowrap;
+  }
+  .calls .cell .rowlbl { margin-left: 0.6rem; }
+  .stages { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; align-items: flex-start; }
+  .stages > div { min-width: 0; }
+  .stages p { font-size: 0.66rem; margin: 0; text-align: center; color: var(--c-muted); }
+  .result { font-size: 0.85rem; margin: 0.4rem 0 0; }
+  .result b { color: var(--c-quiz); }
+
+  /* section 4 */
+  table.sets, table.log { font-size: 0.7rem; min-width: 0; }
+  table.sets td, table.sets th, table.log td, table.log th { padding: 0.3rem 0.5rem; }
+  table.sets tr.on td:first-child { background: var(--c-accent-soft); font-weight: 700; }
+  table.sets td.on { outline: 3px solid var(--c-accent); outline-offset: -3px; }
+  table.sets td.miss { outline: 3px dashed var(--c-warn); outline-offset: -3px; }
+  .el { padding: 0 0.15em; border-radius: 0.15rem; }
+  .el.hit { background: var(--c-warn-soft); outline: 2px solid var(--c-warn); font-weight: 700; }
+  table.log tr.now td { background: var(--c-warn-soft); }
+  table.log tr.later { display: none; }
+
+  /* sections 6 and 7 */
+  .lrstk { display: grid; gap: 0.15rem 0.2rem; align-items: center; justify-items: center; width: max-content; }
+  .lrstk .rowlbl { justify-self: start; }
+  .lrstk .st {
+    font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; font-size: 0.7rem;
+    min-width: 1.6em; text-align: center; border: 2px solid var(--c-quiz); border-radius: 50%; padding: 0 0.25em;
+  }
+  .lrstk .st.top { background: var(--c-warn-soft); border-color: var(--c-warn); font-weight: 700; }
+  svg.fa { max-width: 100%; height: auto; display: block; }
+  .fa .fa-lab { fill: var(--c-muted); font-size: 14px; text-anchor: middle; }
+  .fa .fa-item { fill: var(--c-text); font-size: 14px; text-anchor: middle; font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; }
+  .fa .fa-sym { fill: var(--c-text); font-size: 15px; font-weight: 700; text-anchor: middle; font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; }
+  .fa .fa-arrow { stroke: var(--c-accent); stroke-width: 2.2; fill: none; }
+  .fa .fa-arrow.on { stroke: var(--c-warn); stroke-width: 4; }
+
+  /* section 8 */
+  .clue { font-size: 0.72rem; margin: 0.4rem 0; }
+  .clue ul { margin: 0.2rem 0; padding-left: 1.3rem; }
+  .clue li { margin: 0.1rem 0; }
+  .report {
+    font-family: "SFMono-Regular", Consolas, "Roboto Mono", Menlo, monospace; font-size: 0.68rem;
+    border: 2px solid var(--c-warn); background: var(--c-surface); border-radius: 0.3rem;
+    padding: 0.3rem 0.6rem; margin: 0.4rem 0 0; overflow-x: auto; white-space: pre-wrap;
+  }
+
+  /* #check */
+  table.check { font-size: 0.66rem; }
+  table.check td.ok { color: var(--c-quiz); font-weight: 700; }
+  table.check td.ng { color: var(--c-warn); font-weight: 700; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tv .new { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc-head">
+  <p class="eyebrow"><img class="crest" src="assets/kousho.svg" alt="" aria-hidden="true">弓削商船高等専門学校 情報工学科 5年 後期<br>
+  コンパイラ</p>
+  <h1>トップダウン構文解析とボトムアップ構文解析 — 要点と動く例</h1>
+  <p class="doc-meta">担当: 瀬尾敦生 ／ 2026年度</p>
+</header>
+
+<div class="note">
+  <span class="label">解説ページ</span>
+  <p>
+    各節の詳しい説明・図・確認問題は、解説ページ「<a href="class10-11_トップダウン構文解析とボトムアップ構文解析.html">トップダウン構文解析とボトムアップ構文解析</a>」にある。
+  </p>
+</div>
+
+<div id="check-area"></div>
+
+<section id="s0">
+  <h2>この回の話</h2>
+  <div class="point">
+    <span class="tag">一言で</span>
+    <p>
+      構文解析器が知っているのは、構文木の葉に並ぶ字句列と、根が開始記号であることだけである。
+      その間の節を<strong>根の側から埋めるのがトップダウン構文解析、葉の側から埋めるのがボトムアップ構文解析</strong>であり、
+      どちらも字句を左から一つずつ読みながら、次に使う規則を手戻りなく決める。この回は、その決め方を両方の向きで扱う。
+    </p>
+  </div>
+  <p class="lead">
+    全節を通して、数・<code>+</code>・<code>*</code>・括弧からなる電卓の式と、それを表す解説ページの文法 G を使う（「電卓の式」という呼び方はこのページで加えた）。
+    解析する式は主に <code>1 + 2 * 3</code> である。各節は、要点を先に書き、動く例で確かめ、例から分かることを一行で締める。
+  </p>
+  <pre class="grammar">&lt;expr&gt;   ::= &lt;expr&gt; "+" &lt;term&gt; | &lt;term&gt;
+&lt;term&gt;   ::= &lt;term&gt; "*" &lt;factor&gt; | &lt;factor&gt;
+&lt;factor&gt; ::= "(" &lt;expr&gt; ")" | 数</pre>
+  <ol class="flow">
+    <li><a href="#s1">解く問題</a></li><li class="arrow">→</li>
+    <li><a href="#s2">再帰下降法</a></li><li class="arrow">→</li>
+    <li><a href="#s3">左再帰</a></li><li class="arrow">→</li>
+    <li><a href="#s4">FIRST と FOLLOW</a></li><li class="arrow">→</li>
+    <li><a href="#s5">再帰下降の追跡</a></li><li class="arrow">→</li>
+    <li><a href="#s6">シフトと還元</a></li><li class="arrow">→</li>
+    <li><a href="#s7">LR 構文解析</a></li><li class="arrow">→</li>
+    <li><a href="#s8">使い分け</a></li><li class="arrow">→</li>
+    <li><a href="#s9">実装</a></li><li class="arrow">→</li>
+    <li><a href="#s10">まとめ</a></li>
+  </ol>
+</section>
+
+<!-- ============ 1 ============ -->
+<section id="s1">
+  <h2><span class="num">1</span>構文解析器が解く問題</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      <span class="term">構文解析</span><span class="en">(parsing)</span> は、字句解析器が出力したトークン列が文法に合うかを調べ、合えば構文木を、合わなければ誤りの位置を出す工程である。
+      構文解析器から見たトークンを <span class="term">字句</span> と呼ぶ。
+    </p>
+    <p>
+      構文解析器に分かっているのは、木の最下段に並ぶ字句列と、根が開始記号 <code>&lt;expr&gt;</code> であることだけである。
+      間の節を根の側から規則で展開して埋めるのが <span class="term">トップダウン構文解析</span><span class="en">(top-down parsing)</span>、
+      字句の側から右辺をまとめて埋めるのが <span class="term">ボトムアップ構文解析</span><span class="en">(bottom-up parsing)</span> である。
+      どちらの向きでも、<strong>1 段ごとにどの規則を使うかを決めなければならない</strong>。
+    </p>
+    <p>
+      括弧はいくらでも深く入れ子にできるので、開いたままの括弧を覚える記憶が深さに比例して要る。
+      有限個の状態しか持たない有限オートマトンでは足りず、字句解析とは別の工程になるのはこのためである（記憶の持ち方は §2 と §6）。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">最初は根と字句列だけが分かっている。向きを選び、「次へ」を押すたびに規則を 1 回使って節を埋める。番号はその規則を使った順である。</p>
+    <div class="controls">
+      <span role="group" aria-label="埋める向き" class="controls" style="margin:0">
+        <button type="button" class="chip" data-s1="td" aria-pressed="true">上から埋める（トップダウン）</button>
+        <button type="button" class="chip" data-s1="bu" aria-pressed="false">下から埋める（ボトムアップ）</button>
+      </span>
+      <button type="button" class="chip go" id="s1-next">次へ</button>
+      <button type="button" class="chip" id="s1-reset">最初から</button>
+    </div>
+    <div class="stage" id="s1-stage"></div>
+    <p class="status" id="s1-status" aria-live="polite"></p>
+    <p class="note-src">下から埋める順は解説ページの図 6-2 と同じである。上から埋める順（毎回いちばん左の節を展開する順）は、このページで加えた。</p>
+  </div>
+  <p class="takeaway">どちらの向きも 8 回の規則で同じ木に行き着くが、節の決まる順が上下で逆になる。選び方を一度でも誤れば字句列に行き着かない（根にまとまらない）ため、構文解析の手法とは、字句を左から読みながら規則の選び方を手戻りなく決める方法である。</p>
+  <p class="more"><a href="class10-11_トップダウン構文解析とボトムアップ構文解析.html#s1">詳しい説明（解説ページ §1・図 1-1）</a></p>
+</section>
+
+<!-- ============ 2 ============ -->
+<section id="s2">
+  <h2><span class="num">2</span>再帰下降法 — 非終端記号を関数にする</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      トップダウン構文解析を手で書く代表的な方法が <span class="term">再帰下降法</span><span class="en">(recursive descent parsing)</span> である。
+      <strong>非終端記号一つにつき関数を一つ作り、規則の右辺を左から手順として写す。</strong>
+      非終端記号はその関数を呼び、終端記号は次の字句と照合して読み進める。
+    </p>
+    <p>
+      選択肢は、読み進めずに次の字句を覗く <span class="term">先読み</span><span class="en">(lookahead)</span> で決める。
+      <code>&lt;factor&gt;</code> の選択肢は <code>"("</code> と <code>数</code> で始まるので、次の字句を一つ見れば決まる。
+      次の字句で選択肢を一つに決める方法を <span class="term">予測型構文解析</span><span class="en">(predictive parsing)</span> と呼び、
+      試して失敗したら戻る <span class="term">バックトラック</span><span class="en">(backtracking)</span> は要らない。
+    </p>
+    <p>
+      括弧の内側は 因子() が 式() を呼んで読むので、入れ子が一段深くなるたびに呼び出しが積み重なる。この積み重なりが §1 の記憶になる。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how"><code>( ( 7 ) )</code> を 式() から解析する。「次の字句を読む」を押すたびに字句を一つ読み、読んだ時点で実行中の関数を下から積んだ列が一本増える。左の手続きは、その字句を読んだ 因子() が実行した行である。</p>
+    <div class="controls">
+      <button type="button" class="chip go" id="s2-next">次の字句を読む</button>
+      <button type="button" class="chip" id="s2-reset">最初から</button>
+    </div>
+    <div class="two">
+      <div class="stage"><ol class="code" id="s2-code" aria-label="因子() の手続き"></ol></div>
+      <div class="stage"><div class="cols" id="s2-cols" aria-label="各字句を読む時点で実行中の関数。下が外側"></div></div>
+    </div>
+    <p class="status" id="s2-status" aria-live="polite"></p>
+  </div>
+  <p class="takeaway">開き括弧を読むたびに 式・項・因子 の 3 段が積み重なり、閉じ括弧を読むたびに 3 段ずつ戻る。開いたままの括弧の数は、積み重なった段数から読み取れる。</p>
+  <p class="more"><a href="class10-11_トップダウン構文解析とボトムアップ構文解析.html#s2">詳しい説明（解説ページ §2・図 2-1・図 2-2）</a></p>
+</section>
+
+<!-- ============ 3 ============ -->
+<section id="s3">
+  <h2><span class="num">3</span>左再帰と繰り返しへの書き換え</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      右辺の先頭に左辺と同じ非終端記号が来ることを <span class="term">左再帰</span><span class="en">(left recursion)</span> と呼ぶ。
+      <code>&lt;expr&gt; ::= &lt;expr&gt; "+" &lt;term&gt;</code> をそのまま関数にすると、式() は字句を一つも読まずに 式() を呼び、呼ばれた側も同じことを繰り返して止まらない。
+      <strong>左再帰を含む規則は、そのままでは再帰下降法で扱えない。</strong>
+    </p>
+    <p>
+      生成する並びを変えずに書き換えることを <span class="term">左再帰の除去</span><span class="en">(left recursion elimination)</span> と呼ぶ。
+      新しい非終端記号 <code>&lt;expr'&gt;</code> を入れる書き方と、0 回以上の繰り返し <code>{ }</code>（EBNF）を使う書き方がある。
+      並びは同じでも木の形は変わり、減算では結果が変わる。<code>8 - 3 - 2</code> は (8 - 3) - 2 = 3 と左の二つを先に結び付ける。この結び付き方を <span class="term">左結合</span><span class="en">(left associative)</span> と呼ぶ。
+    </p>
+    <p>
+      繰り返しの書き方では、ループを一周するごとに「それまでの 左」を左の子とする節を作るので、木が左へ伸びて左結合になる。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">文法 G に減算を加え（解説ページ §3）、<code>8 - 3 - 2</code> を再帰下降法で解析する。<code>&lt;expr&gt;</code> の書き方を切り替えると、組み上がる木と結果が変わる。</p>
+    <div class="controls" role="group" aria-label="&lt;expr&gt; の書き方">
+      <button type="button" class="chip" data-s3="lr" aria-pressed="false">左再帰のまま</button>
+      <button type="button" class="chip" data-s3="ep" aria-pressed="false">&lt;expr'&gt; を導入</button>
+      <button type="button" class="chip" data-s3="it" aria-pressed="true">繰り返し { }</button>
+    </div>
+    <pre class="grammar" id="s3-grammar"></pre>
+    <div id="s3-stage"></div>
+    <p class="status" id="s3-status" aria-live="polite"></p>
+  </div>
+  <p class="takeaway">左再帰の除去は受け付ける字句の並びを変えないが、木の形は変える。手で書くなら繰り返しに書き換え、ループの中で 左 を育てるのが扱いやすい。</p>
+  <p class="more"><a href="class10-11_トップダウン構文解析とボトムアップ構文解析.html#s3">詳しい説明（解説ページ §3・図 3-1〜3-3）</a></p>
+</section>
+
+<!-- ============ 4 ============ -->
+<section id="s4">
+  <h2><span class="num">4</span>1 字句で選べる条件 — FIRST と FOLLOW</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      予測型構文解析が成り立つには、どの非終端記号でも、次の字句一つで選択肢が一つに決まらなければならない。これを二つの集合で確かめる。
+      <span class="term">FIRST 集合</span><span class="en">(FIRST set)</span> は、選択肢から導出される並びの先頭に来うる字句の集合である。
+      <span class="term">FOLLOW 集合</span><span class="en">(FOLLOW set)</span> は、非終端記号の直後に来うる字句の集合で、入力の終わり <code>$</code> も含みうる。
+    </p>
+    <p>
+      次の字句が選択肢の FIRST に当たれば、その選択肢を選ぶ。何も並べない選択肢 ε は、次の字句が FOLLOW に当たるときに選ぶ。
+      <strong>選択肢どうしの FIRST が重ならず、ε の選択肢では FOLLOW とも重ならない文法</strong>を <span class="term">LL(1) 文法</span><span class="en">(LL(1) grammar)</span> と呼び、再帰下降パーサーがバックトラックせずに動く。
+      左再帰の規則は決して LL(1) にならない。
+    </p>
+    <p>
+      次の字句がどちらの集合にも当たらなければ、その場で構文エラーと分かる。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how"><code>&lt;expr'&gt;</code> と <code>&lt;term'&gt;</code> を入れて左再帰を除いた文法 G を使う。字句列を選び、「次へ」で選択肢の判断を一つ進める。表 4-1 の強調した集合が、その判断の根拠である。</p>
+    <pre class="grammar" id="s4-grammar"></pre>
+    <div class="controls">
+      <span role="group" aria-label="字句列" class="controls" style="margin:0">
+        <button type="button" class="chip" data-s4="( 1 + 2 )" aria-pressed="true">( 1 + 2 ) $</button>
+        <button type="button" class="chip" data-s4="1 2" aria-pressed="false">1 2 $</button>
+      </span>
+      <button type="button" class="chip go" id="s4-next">次へ</button>
+      <button type="button" class="chip" id="s4-reset">最初から</button>
+    </div>
+    <div id="s4-toks"></div>
+    <div class="table-block">
+      <p class="table-caption">表 4-1（このページで規則から求めた値）　FIRST 集合と FOLLOW 集合</p>
+      <div class="table-scroll" id="s4-sets"></div>
+    </div>
+    <div class="table-block">
+      <p class="table-caption">表 4-2 の形の記録　これまでの判断</p>
+      <div class="table-scroll" id="s4-log"></div>
+    </div>
+    <p class="status" id="s4-status" aria-live="polite"></p>
+  </div>
+  <p class="takeaway">表 4-1 を引くだけで全ての選択肢が決まり、試して戻る場面が一度もない。<code>1 2 $</code> の誤りは、2 を読む前の判断の段階で見つかる。</p>
+  <p class="more"><a href="class10-11_トップダウン構文解析とボトムアップ構文解析.html#s4">詳しい説明（解説ページ §4・表 4-1・表 4-2）</a></p>
+</section>
+
+<!-- ============ 5 ============ -->
+<section id="s5">
+  <h2><span class="num">5</span>再帰下降による解析の追跡</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      繰り返しの書き方にした文法 G の 式()・項()・因子() で <code>1 + 2 * 3</code> を解析する。
+      どの関数がどの関数を呼んだかを親子で表した木を <span class="term">呼び出し木</span><span class="en">(call tree)</span> と呼ぶ。
+      <strong>再帰下降パーサーの呼び出し木は、そのまま構文木の形をしている。</strong>
+      一本道の <code>&lt;expr&gt;</code> → <code>&lt;term&gt;</code> → <code>&lt;factor&gt;</code> が一つの呼び出しにまとまる点を除き、字句のまとまり方は §1 の木と同じである。
+    </p>
+    <p>
+      呼び出しは根の側から始まり、戻るのは葉の側が先である。右の 項() は、次の字句が <code>2</code> から <code>3</code> に進む間戻らずに乗算を引き受けるので、<code>2 * 3</code> が先にまとまる。
+      関数が部分木を返せば、この戻る順に木が組み上がる（§9）。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">「次へ」で、関数が次の字句を見て動作を決める場面を一つ進める（解説ページ表 5-1 の 1 行に当たる）。木の太枠は実行中の関数、強調した枠が次の字句を見ている関数、番号は呼び出しを始めた順である。</p>
+    <div class="controls">
+      <button type="button" class="chip go" id="s5-next">次へ</button>
+      <button type="button" class="chip" id="s5-reset">最初から</button>
+    </div>
+    <div id="s5-toks"></div>
+    <p class="line" id="s5-stack"></p>
+    <div class="stage" id="s5-stage"></div>
+    <p class="status" id="s5-status" aria-live="polite"></p>
+  </div>
+  <p class="takeaway">番号は根から葉へ、左から右へ進む。字句を左から読むにつれて木が上から伸びることが、トップダウン構文解析の名の由来である。</p>
+  <p class="more"><a href="class10-11_トップダウン構文解析とボトムアップ構文解析.html#s5">詳しい説明（解説ページ §5・表 5-1・図 5-1）</a></p>
+</section>
+
+<!-- ============ 6 ============ -->
+<section id="s6">
+  <h2><span class="num">6</span>ボトムアップ構文解析 — シフトと還元</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      ボトムアップ構文解析の基本は <span class="term">シフト還元構文解析</span><span class="en">(shift-reduce parsing)</span> である。
+      次の字句をスタックに積む <span class="term">シフト</span><span class="en">(shift)</span> と、スタックの頂上にある右辺の並び（<span class="term">ハンドル</span><span class="en">(handle)</span>）を左辺の非終端記号にまとめる <span class="term">還元</span><span class="en">(reduce)</span> を繰り返し、
+      開始記号だけが残って入力を読み終えれば <span class="term">受理</span><span class="en">(accept)</span> する。還元 1 回で構文木の節が一つできる。
+    </p>
+    <p>
+      <strong>右辺に一致する並びが頂上にあっても、還元すべきとは限らない。</strong>
+      <code>$ &lt;expr&gt; + &lt;term&gt;</code> まで積んだとき、次の字句が <code>*</code> ならシフトして <code>2 * 3</code> を先にまとめる。
+      ここで還元すると <code>&lt;expr&gt;</code> の直後に <code>*</code> が並び、それに合う右辺が文法 G にないので行き詰まる。
+    </p>
+    <p>
+      右辺を積み終えてからまとめるので、左再帰の文法 G をそのまま使える。
+      還元の順を逆からたどると、毎回いちばん右の非終端記号を書き換える <span class="term">最右導出</span><span class="en">(rightmost derivation)</span> になる。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">文法 G をそのまま使って <code>1 + 2 * 3</code> を解析する。ボタンは次に行う操作を表し、押すと 1 回だけ行う。木は §1 の「下から埋める」と同じ順に育つ。</p>
+    <div class="controls">
+      <button type="button" class="chip go" id="s6-next">シフト</button>
+      <button type="button" class="chip" id="s6-reset">最初から</button>
+    </div>
+    <p class="line" id="s6-stack"></p>
+    <p class="line" id="s6-input"></p>
+    <div class="stage" id="s6-stage"></div>
+    <p class="status" id="s6-status" aria-live="polite"></p>
+  </div>
+  <p class="takeaway">頂上が右辺に一致したときにまとめるかどうかは、次の字句で決まる。同じ <code>$ &lt;expr&gt; + &lt;term&gt;</code> でも、手順 9（次が <code>*</code>）ではシフトし、手順 13（次が <code>$</code>）では還元する。</p>
+  <p class="more"><a href="class10-11_トップダウン構文解析とボトムアップ構文解析.html#s6">詳しい説明（解説ページ §6・表 6-1・図 6-1・図 6-2）</a></p>
+</section>
+
+<!-- ============ 7 ============ -->
+<section id="s7">
+  <h2><span class="num">7</span>LR 構文解析 — シフトと還元を選び分ける</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      シフト還元構文解析を手戻りなく進めるには、スタックの中身と次の字句の組から操作を一つに決める表が要る。
+      この表を引いて操作を決める方法を <span class="term">LR 構文解析</span><span class="en">(LR parsing)</span> と呼ぶ。
+    </p>
+    <p>
+      スタックはいくらでも長くなるが、操作を決めるのに要るのは「どの規則の右辺を、どこまで読み終えたか」だけである。
+      読み終えた位置に <code>・</code> を入れた規則を <span class="term">項</span><span class="en">(item)</span> と呼び、項の組を有限個の状態にまとめる。
+      <strong>現在の状態と次の字句で表を引き、シフト・還元・受理・エラーのいずれかを決める。</strong>
+      状態の遷移図を <span class="term">LR(0) オートマトン</span><span class="en">(LR(0) automaton)</span> と呼び、これにスタックを組み合わせた機械を <span class="term">プッシュダウンオートマトン</span><span class="en">(pushdown automaton)</span> と呼ぶ。
+    </p>
+    <p>
+      還元を、次の字句が左辺の FOLLOW 集合に属するかで決めるのが SLR(1) であり、文法 G はこれで扱える。
+      状態は小さな文法でも 8 個、括弧を含む文法 G では 12 個、実用言語では数百個を超えるので、表は <span class="term">パーサー生成系</span><span class="en">(parser generator)</span> に作らせる。
+      あいまいな文法では、表の一つの欄にシフトと還元の両方が入る <span class="term">シフト還元競合</span><span class="en">(shift-reduce conflict)</span> が起き、パーサー生成系がそれを報告する。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">文法 G から括弧を除き、<code>&lt;factor&gt;</code> を <code>数</code> にした小さな文法（解説ページ §7）で <code>1 + 2 * 3</code> を解析する。ボタンは次に行う操作で、押すと状態スタックの頂上が変わる。図の強調した状態が現在の状態、強調した矢印が直前に通った遷移である。</p>
+    <pre class="grammar">S' ::= E
+E  ::= E "+" T | T
+T  ::= T "*" 数 | 数</pre>
+    <div class="controls">
+      <button type="button" class="chip go" id="s7-next">シフト</button>
+      <button type="button" class="chip" id="s7-reset">最初から</button>
+    </div>
+    <div class="stage" id="s7-fig"></div>
+    <div class="stage" id="s7-stack"></div>
+    <p class="status" id="s7-status" aria-live="polite"></p>
+  </div>
+  <p class="takeaway">手順 7 と手順 10 はどちらも状態 6 にいるが、次の字句が <code>*</code> か <code>$</code> かでシフトと還元に分かれる。状態スタックの頂上と次の字句だけで操作が決まり、記号スタックの中身を読み直す必要はない。</p>
+  <p class="more"><a href="class10-11_トップダウン構文解析とボトムアップ構文解析.html#s7">詳しい説明（解説ページ §7・図 7-2・表 7-1〜7-2・図 7-3）</a></p>
+</section>
+
+<!-- ============ 8 ============ -->
+<section id="s8">
+  <h2><span class="num">8</span>トップダウンとボトムアップの使い分け</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      再帰下降法（LL(1)）も LR 系も、字句を左から一度読むだけで木を組み、入力の長さに比例する時間で動く。
+      <strong>処理速度は手法を選ぶ根拠にならない。</strong>違いは、扱える文法、構文解析器の作り方、誤りの報告にある。
+    </p>
+    <p>
+      LR 系は左再帰をそのまま扱え、LL(1) 文法を全て含むより広い文法を扱えるが、表はパーサー生成系で作る。再帰下降法は手で書け、文法の構造がそのまま関数の構造になる。
+      扱える文法の広さが効くのは、既存の言語の文法を規格どおりの形で受け入れる場合であり、文法を自分で決められるなら LL(1) になるよう決めればよい。
+    </p>
+    <p>
+      誤りの報告のしやすさは、利用者が触れる構文解析器であれば常に効く。
+      再帰下降法では、誤りを見つけた関数が照合しようとしていた字句をそのまま文面にできる。広く使われる言語の処理系が手で書いた再帰下降パーサーを採用することが多いのは、このためである。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">閉じ括弧を書き忘れた <code>( 1 + 2</code> を解析する。手法を切り替えると、誤りを見つけた時点で持っている手掛かりと、そこから出せる文面が変わる。</p>
+    <div class="controls" role="group" aria-label="手法">
+      <button type="button" class="chip" data-s8="rd" aria-pressed="true">再帰下降法</button>
+      <button type="button" class="chip" data-s8="lr" aria-pressed="false">LR（手当てなし）</button>
+      <button type="button" class="chip" data-s8="lr+" aria-pressed="false">LR（手当てあり）</button>
+    </div>
+    <div id="s8-toks"></div>
+    <div class="clue" id="s8-clue"></div>
+    <div class="report" id="s8-report" aria-live="polite"></div>
+    <p class="status" id="s8-status"></p>
+    <p class="note-src" id="s8-src"></p>
+  </div>
+  <p class="takeaway">誤りを見つける位置は、どちらも入力の終わりで同じである。違うのは文面に使える情報であり、LR では状態の項から期待される字句を列挙する手当てを加えて、初めて同程度の文面になる。</p>
+  <p class="more"><a href="class10-11_トップダウン構文解析とボトムアップ構文解析.html#s8">詳しい説明（解説ページ §8・表 8-1・表 8-2）</a></p>
+</section>
+
+<!-- ============ 9 ============ -->
+<section id="s9">
+  <h2><span class="num">9</span>再帰下降パーサーの実装</h2>
+  <div class="point">
+    <span class="tag">要点</span>
+    <p>
+      文法 G に減算と除算を加え（加算・乗算と同じ優先順位で左結合）、木を返す再帰下降パーサーを作る。
+      後段に渡すのは、一本道の節や括弧を除き、計算に要る構造だけを残した <span class="term">抽象構文木</span><span class="en">(abstract syntax tree, AST)</span> である。
+      <strong>各関数は自分が読んだ部分の AST を返し、呼んだ側はそれを材料により大きな木を組む。</strong>葉は 因子() が作り、項() と 式() はループの中で 左 を左の子とする節を作る。
+    </p>
+    <p>
+      最後に <code>期待する($)</code> で入力の終わりを確かめる。省くと、<code>1 2</code> のように後ろに字句が残る入力を受理してしまう。
+      構文エラーは、位置（行と列）・期待していたもの・実際に現れたものを添えて報告する。
+      動作は、正しい入力では木の形まで、誤った入力では報告の位置と期待したものまで確かめる。
+    </p>
+  </div>
+  <div class="demo">
+    <span class="tag">動かしてみる</span>
+    <p class="how">式を書き換えると、パーサーが返す AST か、構文エラーの報告が出る。ボタンは解説ページ表 9-1 の観点と入力である。</p>
+    <div class="controls">
+      <input class="expr" id="s9-in" aria-label="式" value="1 + 2 * 3" spellcheck="false" autocomplete="off">
+    </div>
+    <div class="controls" id="s9-chips"></div>
+    <div id="s9-out" aria-live="polite"></div>
+    <p class="note-src">表 9-1 以外の式も試せる（このページで加えた機能）。報告の文面は解説ページの 構文エラー() の形に従い、現れた字句は「数 2」のように種別と綴りで書く。</p>
+  </div>
+  <p class="takeaway">正しい入力では木の形が、誤った入力では報告の位置と期待したものが、表 9-1 のとおりになる。結合の向きは加算と乗算だけでは結果の値に表れないので、<code>8 - 3 - 2</code> のように減算か除算で確かめる。</p>
+  <p class="more"><a href="class10-11_トップダウン構文解析とボトムアップ構文解析.html#s9">詳しい説明（解説ページ §9・図 9-1・図 9-2・表 9-1）</a></p>
+</section>
+
+<!-- ============ 10 ============ -->
+<section id="s10">
+  <h2><span class="num">10</span>まとめ</h2>
+  <ul>
+    <li>構文解析器は、字句列（葉）と開始記号（根）から構文木を組む。根から埋めるのがトップダウン、葉から埋めるのがボトムアップで、どちらも各段で使う規則を決め、入れ子の深さに比例する記憶を持つ。</li>
+    <li>再帰下降法は、非終端記号ごとの関数に右辺を手順として写し、選択肢を次の字句で決める。呼び出しの積み重なりが記憶になる。</li>
+    <li>左再帰はそのまま関数にすると止まらない。繰り返しに書き換え、ループで 左 を育てれば左結合の木になる。</li>
+    <li>選択肢どうしの FIRST が重ならず、ε の選択肢では FOLLOW とも重ならない文法が LL(1) であり、次の字句一つで選択肢が決まる。</li>
+    <li>再帰下降の呼び出し木は構文木の形をしている。呼び出しは根から始まり、部分木は葉の側から戻りながらまとまる。</li>
+    <li>シフト還元法は、字句をスタックに積み、頂上の右辺を左辺にまとめる。まとめるかどうかは次の字句で決まり、還元の順は最右導出の逆である。</li>
+    <li>LR 構文解析は、スタックを有限個の状態に要約し、状態と次の字句で表を引いて操作を決める。表はパーサー生成系が作り、あいまいな文法では競合が報告される。</li>
+    <li>どちらも入力の長さに比例する時間で動く。既存の文法をそのまま使うならボトムアップ、文法を自分で決められ、分かりやすい誤りの報告が要るなら再帰下降法が適する。</li>
+    <li>再帰下降パーサーは、各関数が部分木を返して AST を組み、最後に入力の終わりを確かめる。誤りは位置・期待したもの・現れたものを添えて報告する。</li>
+  </ul>
+</section>
+
+<footer class="doc-foot">
+  <p>コンパイラ／トップダウン構文解析とボトムアップ構文解析 — 要点と動く例<br>
+  <img class="crest" src="assets/kousho.svg" alt="" aria-hidden="true">弓削商船高等専門学校 情報工学科 5年 後期 ― 担当: 瀬尾敦生</p>
+</footer>
+
+</div>
+
+<!-- Logic only: no DOM access. CHECKS run when the page is opened with #check. -->
+<script id="logic">
+const Logic = (() => {
+  const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮";
+
+  // ---------------------------------------------------------------- tokens
+  // Kinds: 数 (with value), the single-character operators and brackets, and $ at the end.
+  const SINGLE = ["+", "-", "*", "/", "(", ")"];
+  function lex(src) {
+    const toks = [];
+    let i = 0;
+    while (i < src.length) {
+      const c = src[i];
+      if (/\s/.test(c)) { i++; continue; }
+      if (/[0-9]/.test(c)) {
+        let j = i;
+        while (j < src.length && /[0-9]/.test(src[j])) j++;
+        toks.push({ kind: "数", text: src.slice(i, j), value: Number(src.slice(i, j)), col: i + 1 });
+        i = j;
+      } else if (SINGLE.includes(c)) {
+        toks.push({ kind: c, text: c, col: i + 1 });
+        i++;
+      } else {
+        return { toks, error: { col: i + 1, ch: c } };
+      }
+    }
+    toks.push({ kind: "$", text: "$", col: src.length + 1 });
+    toks.forEach((t, k) => (t.index = k));
+    return { toks, error: null };
+  }
+
+  // ---------------------------------------------------------------- grammars
+  function grammar(start, list) {
+    const rules = list.map(([lhs, rhs], id) => ({ id, lhs, rhs }));
+    const nts = [...new Set(rules.map((r) => r.lhs))];
+    const isNT = (s) => nts.includes(s);
+    return { start, rules, nts, isNT, alts: (A) => rules.filter((r) => r.lhs === A) };
+  }
+  const symText = (g, s) => (g.isNT(s) || s === "数" ? s : `"${s}"`);
+  const altText = (g, rhs) => (rhs.length ? rhs.map((s) => symText(g, s)).join(" ") : "ε");
+  const ruleText = (g, r) => `${r.lhs} ::= ${altText(g, r.rhs)}`;
+
+  // Grammar G of the parent page (left recursive), and the variants it uses.
+  const G = grammar("<expr>", [
+    ["<expr>", ["<expr>", "+", "<term>"]], ["<expr>", ["<term>"]],
+    ["<term>", ["<term>", "*", "<factor>"]], ["<term>", ["<factor>"]],
+    ["<factor>", ["(", "<expr>", ")"]], ["<factor>", ["数"]],
+  ]);
+  // G with <expr'> and <term'> (section 4 of the parent).
+  const G_LL = grammar("<expr>", [
+    ["<expr>", ["<term>", "<expr'>"]],
+    ["<expr'>", ["+", "<term>", "<expr'>"]], ["<expr'>", []],
+    ["<term>", ["<factor>", "<term'>"]],
+    ["<term'>", ["*", "<factor>", "<term'>"]], ["<term'>", []],
+    ["<factor>", ["(", "<expr>", ")"]], ["<factor>", ["数"]],
+  ]);
+  // The same with subtraction added to <expr'> (section 3 of the parent).
+  const G_LL_SUB = grammar("<expr>", [
+    ["<expr>", ["<term>", "<expr'>"]],
+    ["<expr'>", ["+", "<term>", "<expr'>"]], ["<expr'>", ["-", "<term>", "<expr'>"]], ["<expr'>", []],
+    ["<term>", ["<factor>", "<term'>"]],
+    ["<term'>", ["*", "<factor>", "<term'>"]], ["<term'>", []],
+    ["<factor>", ["(", "<expr>", ")"]], ["<factor>", ["数"]],
+  ]);
+  // The small grammar of the parent's section 7 (S' is added by lr()).
+  const SMALL = grammar("E", [["E", ["E", "+", "T"]], ["E", ["T"]], ["T", ["T", "*", "数"]], ["T", ["数"]]]);
+  // The ambiguous grammar of the parent's figure 7-3.
+  const AMBIG = grammar("<e>", [["<e>", ["<e>", "-", "<e>"]], ["<e>", ["数"]]]);
+
+  const ORDER = ["*", "+", "-", "/", "(", "数", ")", "$", "ε"];
+  const fmtSet = (set) => [...set].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).join(", ");
+
+  function firstFollow(g) {
+    const FIRST = {}, FOLLOW = {};
+    g.nts.forEach((A) => { FIRST[A] = new Set(); FOLLOW[A] = new Set(); });
+    function firstSeq(seq) {
+      const out = new Set();
+      for (const s of seq) {
+        if (!g.isNT(s)) { out.add(s); return out; }
+        FIRST[s].forEach((x) => { if (x !== "ε") out.add(x); });
+        if (!FIRST[s].has("ε")) return out;
+      }
+      out.add("ε");
+      return out;
+    }
+    const addAll = (to, from, skipEps) => {
+      let changed = false;
+      from.forEach((x) => { if (!(skipEps && x === "ε") && !to.has(x)) { to.add(x); changed = true; } });
+      return changed;
+    };
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const r of g.rules) changed = addAll(FIRST[r.lhs], firstSeq(r.rhs), false) || changed;
+    }
+    FOLLOW[g.start].add("$");
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const r of g.rules) r.rhs.forEach((s, i) => {
+        if (!g.isNT(s)) return;
+        const f = firstSeq(r.rhs.slice(i + 1));
+        changed = addAll(FOLLOW[s], f, true) || changed;
+        if (f.has("ε")) changed = addAll(FOLLOW[s], FOLLOW[r.lhs], false) || changed;
+      });
+    }
+    return { FIRST, FOLLOW, firstSeq };
+  }
+
+  // ---------------------------------------------------------------- LL(1)
+  // Predictive parse that records each choice made at a nonterminal with two or more alternatives.
+  function ll1(g, src) {
+    const { toks } = lex(src);
+    const { FIRST, FOLLOW, firstSeq } = firstFollow(g);
+    let p = 0;
+    const rows = [], STOP = {};
+    function parse(A) {
+      const tok = toks[p], alts = g.alts(A);
+      let chosen = null, set = null;
+      for (const r of alts) {
+        if (r.rhs.length && firstSeq(r.rhs).has(tok.kind)) { chosen = r; set = "FIRST"; break; }
+      }
+      if (!chosen) {
+        const e = alts.find((r) => !r.rhs.length);
+        if (e && FOLLOW[A].has(tok.kind)) { chosen = e; set = "FOLLOW"; }
+      }
+      if (alts.length > 1) {
+        rows.push({ tok, nt: A, set, alt: chosen ? altText(g, chosen.rhs) : null,
+                    setText: !chosen ? null : set === "FIRST" ? `FIRST(${altText(g, chosen.rhs)})` : `FOLLOW(${A})` });
+      }
+      if (!chosen) throw STOP;
+      const node = { sym: A, kids: [] };
+      for (const s of chosen.rhs) {
+        if (g.isNT(s)) node.kids.push(parse(s));
+        else if (toks[p].kind === s) node.kids.push({ sym: s, tok: toks[p++] });
+        else { rows.push({ tok: toks[p], nt: null, expect: s }); throw STOP; }
+      }
+      if (!chosen.rhs.length) node.kids.push({ sym: "ε", eps: true });
+      return node;
+    }
+    let tree = null, ok = false;
+    try { tree = parse(g.start); ok = toks[p].kind === "$"; } catch (e) { if (e !== STOP) throw e; }
+    return { rows, tree, ok, toks, FIRST, FOLLOW };
+  }
+  const yieldText = (n) => (n.tok ? n.tok.text : n.eps ? "" : n.kids.map(yieldText).filter(Boolean).join(" "));
+  // Read the <expr'> chain as written: each "- <term> <expr'>" takes everything after it as its right operand.
+  function exprPrimeAst(exprNode) {
+    const termAst = (t) => ({ leaf: Number(yieldText(t)) });
+    const rest = (left, ep) => {
+      if (ep.kids[0].eps) return left;
+      const [opn, t, ep2] = ep.kids;
+      return { op: opn.tok.text, l: left, r: rest(termAst(t), ep2) };
+    };
+    return rest(termAst(exprNode.kids[0]), exprNode.kids[1]);
+  }
+
+  // ---------------------------------------------------------------- recursive descent
+  // The functions 式() 項() 因子() of the parent, written with loops. Every call, read,
+  // choice and error becomes an event. lines: line numbers of 因子() as printed in §2
+  // (paren first) or §9 (数 first).
+  function rd(src, opts = {}) {
+    const add = opts.add || ["+"], mul = opts.mul || ["*"];
+    const LN = opts.numFirst
+      ? { chkNum: 1, readNum: 2, chkParen: 4, readParen: 5, callExpr: 6, expectClose: 7, error: 9 }
+      : { chkParen: 1, readParen: 2, callExpr: 3, expectClose: 4, chkNum: 5, readNum: 6, error: 7 };
+    const lx = lex(src);
+    if (lx.error) return { lexError: lx.error };
+    const toks = lx.toks;
+    let p = 0, seq = 0;
+    const stack = [], ev = [], calls = [], STOP = {};
+    const next = () => toks[p];
+    function enter(fn) {
+      const c = { id: seq++, fn, kids: [], lines: [] };
+      const parent = stack[stack.length - 1];
+      if (parent) parent.kids.push({ call: c });
+      stack.push(c); calls.push(c);
+      ev.push({ t: "call", c, stack: stack.slice() });
+      return c;
+    }
+    function leave(c, ast) { c.ast = ast; stack.pop(); ev.push({ t: "return", c, ast }); return ast; }
+    function decide(c, action) { ev.push({ t: "decide", c, tok: next(), stack: stack.slice(), action }); }
+    function read(c, line) {
+      const tok = next();
+      c.kids.push({ tok });
+      ev.push({ t: "read", c, tok, stack: stack.slice(), line, lines: c.lines.slice() });
+      p++;
+      return tok;
+    }
+    function fail(c, expected, line) {
+      ev.push({ t: "error", c, tok: next(), expected, line, stack: stack.slice() });
+      throw STOP;
+    }
+    const notOps = (ops) => (ops.length === 1 ? `${ops[0]} ではない` : `${ops.map((o) => `${o} でも`).join(" ")}ない`);
+    function binary(fn, ops, sub, subName) {
+      const c = enter(fn);
+      let left = sub();
+      ev.push({ t: "left", c, ast: left });
+      let rounds = 0;
+      while (ops.includes(next().kind)) {
+        const op = next().kind;
+        decide(c, `${op} なので読み進め、${subName}() を呼ぶ`);
+        read(c, null);
+        left = { op, l: left, r: sub(), by: fn };
+        ev.push({ t: "left", c, ast: left });
+        rounds++;
+      }
+      decide(c, `${notOps(ops)}ので${rounds ? "ループを抜け" : "ループに入らず"}、${fn}() から戻る`);
+      return leave(c, left);
+    }
+    const expr = () => binary("式", add, term, "項");
+    const term = () => binary("項", mul, factor, "因子");
+    function factor() {
+      const c = enter("因子");
+      const line = (n) => c.lines.push(n);
+      const paren = () => {
+        line(LN.chkParen);
+        if (next().kind !== "(") return null;
+        decide(c, "( なので読み進め、式() を呼ぶ");
+        line(LN.readParen); read(c, LN.readParen);
+        line(LN.callExpr);
+        const e = expr();
+        line(LN.expectClose);
+        if (next().kind !== ")") fail(c, '")"', LN.expectClose);
+        decide(c, ") なので読み進め、因子() から戻る");
+        read(c, LN.expectClose);
+        return leave(c, e);
+      };
+      const num = () => {
+        line(LN.chkNum);
+        if (next().kind !== "数") return null;
+        decide(c, "数 なので読み進め、因子() から戻る");
+        line(LN.readNum);
+        const t = read(c, LN.readNum);
+        return leave(c, { leaf: t.value, by: "因子" });
+      };
+      const r = opts.numFirst ? (num() || paren()) : (paren() || num());
+      if (r) return r;
+      line(LN.error);
+      return fail(c, '数 または "("', LN.error);
+    }
+    let ast = null, error = null;
+    try {
+      if (opts.start === "因子") ast = factor();
+      else {
+        const c = enter("構文解析");
+        ast = expr();
+        if (next().kind !== "$") fail(c, "入力の終わり", 2);
+        const last = ev.filter((e) => e.t === "decide").pop();
+        if (last) last.action += "。次の字句が $ なので解析を終える";
+        leave(c, ast);
+      }
+    } catch (e) {
+      if (e !== STOP) throw e;
+      error = ev[ev.length - 1];
+      ast = null;
+    }
+    return { toks, ev, calls, ast, error };
+  }
+  const RD9 = { add: ["+", "-"], mul: ["*", "/"], numFirst: true };
+  const names = (stack) => stack.filter((c) => c.fn !== "構文解析").map((c) => c.fn);
+  const tokDesc = (t) => (t.kind === "$" ? "入力の終わり" : t.kind === "数" ? `数 ${t.text}` : `"${t.text}"`);
+  // The message of the parent's 構文エラー() procedure (figure 9-2).
+  const report = (e) => `1:${e.tok.col}: ${e.expected} が必要だが ${tokDesc(e.tok)} が現れた`;
+  // The wording of table 8-2: 因子() read the "(" itself, so it can name it.
+  const reportParen = (e) => `1:${e.tok.col}: "(" に対応する ")" が必要だが、${tokDesc(e.tok)}が現れた`;
+  function astText(a, top = true) {
+    if (a.leaf !== undefined) return top ? `葉(${a.leaf})` : String(a.leaf);
+    return `${a.op}(${astText(a.l, false)}, ${astText(a.r, false)})`;
+  }
+  function evaluate(a) {
+    if (a.leaf !== undefined) return a.leaf;
+    const x = evaluate(a.l), y = evaluate(a.r);
+    return a.op === "+" ? x + y : a.op === "-" ? x - y : a.op === "*" ? x * y : x / y;
+  }
+  // 式() written straight from <expr> ::= <expr> "+" <term>: its first step calls 式() again.
+  function leftRecursive(src, levels) {
+    const { toks } = lex(src);
+    const p = 0, seen = [];
+    (function 式(depth) {
+      seen.push(toks[p].text);     // the token the call would read first
+      if (depth < levels) 式(depth + 1); // step 1: 式() before reading anything
+    })(1);
+    return seen;
+  }
+
+  // ---------------------------------------------------------------- LR(0) automaton and tables
+  function lr(g0) {
+    const g = grammar("S'", [["S'", [g0.start]], ...g0.rules.map((r) => [r.lhs, r.rhs])]);
+    const { FOLLOW } = firstFollow(g);
+    const key = (items) => items.map((it) => `${it.r}.${it.d}`).sort().join(" ");
+    function closure(kernel) {
+      const items = kernel.slice();
+      for (let i = 0; i < items.length; i++) {
+        const s = g.rules[items[i].r].rhs[items[i].d];
+        if (s && g.isNT(s)) g.alts(s).forEach((a) => {
+          if (!items.some((x) => x.r === a.id && x.d === 0)) items.push({ r: a.id, d: 0 });
+        });
+      }
+      return items;
+    }
+    const states = [], trans = [];
+    const add = (kernel) => { states.push({ k: key(kernel), items: closure(kernel) }); return states.length - 1; };
+    add([{ r: 0, d: 0 }]);
+    for (let i = 0; i < states.length; i++) {
+      const syms = [];
+      states[i].items.forEach((it) => { const s = g.rules[it.r].rhs[it.d]; if (s && !syms.includes(s)) syms.push(s); });
+      syms.forEach((X) => {
+        const kernel = states[i].items.filter((it) => g.rules[it.r].rhs[it.d] === X).map((it) => ({ r: it.r, d: it.d + 1 }));
+        let j = states.findIndex((s) => s.k === key(kernel));
+        if (j < 0) j = add(kernel);
+        trans.push({ from: i, sym: X, to: j });
+      });
+    }
+    const go = (i, X) => { const t = trans.find((x) => x.from === i && x.sym === X); return t ? t.to : undefined; };
+    const terms = [...new Set(g.rules.flatMap((r) => r.rhs).filter((s) => !g.isNT(s))), "$"];
+    const cache = {};
+    function table(kind) {
+      if (cache[kind]) return cache[kind];
+      const act = states.map(() => ({}));
+      const put = (i, a, v) => { (act[i][a] = act[i][a] || []).push(v); };
+      states.forEach((st, i) => st.items.forEach((it) => {
+        const r = g.rules[it.r], s = r.rhs[it.d];
+        if (s !== undefined) {
+          if (!g.isNT(s) && !(act[i][s] || []).some((v) => v.t === "shift")) put(i, s, { t: "shift", to: go(i, s) });
+        } else if (r.id === 0) put(i, "$", { t: "accept" });
+        else (kind === "lr0" ? terms : [...FOLLOW[r.lhs]]).forEach((a) => put(i, a, { t: "reduce", r: r.id }));
+      }));
+      const conflicts = [];
+      act.forEach((row, i) => Object.entries(row).forEach(([a, vs]) => { if (vs.length > 1) conflicts.push({ state: i, tok: a, kinds: vs.map((v) => v.t) }); }));
+      return (cache[kind] = { act, conflicts });
+    }
+    // fig72: as in figure 7-2 (no quotes). fig71: as in figure 7-1 (quoted terminals).
+    function itemText(it, style) {
+      const r = g.rules[it.r];
+      if (style === "fig71") {
+        const q = (s) => symText(g, s);
+        return `${r.lhs} ::= ${[...r.rhs.slice(0, it.d).map(q), "・", ...r.rhs.slice(it.d).map(q)].join(" ")}`;
+      }
+      const b = r.rhs.slice(0, it.d), a = r.rhs.slice(it.d);
+      return `${r.lhs} ::= ${b.length ? b.join(" ") + " ・" : "・"}${a.join(" ")}`;
+    }
+    return { g, states, trans, go, table, itemText, FOLLOW };
+  }
+  const LR_G = lr(G), LR_SMALL = lr(SMALL), LR_AMBIG = lr(AMBIG);
+
+  // Run a table on an input. Each row is the configuration before its operation.
+  function lrRun(L, kind, src) {
+    const { toks } = lex(src);
+    const tbl = L.table(kind);
+    const st = [0], sy = [], nodes = [], rows = [];
+    let p = 0, tree = null;
+    for (let guard = 0; guard < 500; guard++) {
+      const tok = toks[p], s = st[st.length - 1], cell = tbl.act[s][tok.kind];
+      const row = { states: st.slice(), syms: sy.slice(), p, tok, state: s };
+      rows.push(row);
+      if (!cell) { row.op = { t: "error" }; break; }
+      const a = cell[0];
+      if (a.t === "shift") {
+        row.op = { t: "shift", to: a.to };
+        st.push(a.to); sy.push({ sym: tok.kind, tok }); p++;
+      } else if (a.t === "reduce") {
+        const r = L.g.rules[a.r], n = r.rhs.length;
+        const kids = sy.splice(sy.length - n, n);
+        st.splice(st.length - n, n);
+        const from = st[st.length - 1], to = L.go(from, r.lhs);
+        const node = { sym: r.lhs, kids, rule: r, order: nodes.length };
+        nodes.push(node);
+        row.op = { t: "reduce", rule: r, from, to, n, node };
+        sy.push({ sym: r.lhs, node }); st.push(to);
+      } else {
+        row.op = { t: "accept" };
+        tree = sy[0].node;
+        break;
+      }
+    }
+    return { rows, toks, tree, nodes };
+  }
+  const symStack = (row, withValue) => ["$", ...row.syms.map((s) => (s.sym === "数" && withValue ? "数" + s.tok.text : s.sym))].join(" ");
+  const restInput = (run, row) => run.toks.slice(row.p).map((t) => t.text).join(" ");
+  const opText = (L, op) => (op.t === "shift" ? "シフト" : op.t === "reduce" ? `還元 ${ruleText(L.g, op.rule)}` : op.t === "accept" ? "受理" : "エラー");
+  const nodeYield = (n) => (n.tok ? n.tok.text : n.kids.map((k) => (k.node ? nodeYield(k.node) : k.tok.text)).join(" "));
+  const callYield = (c) => c.kids.map((k) => (k.call ? callYield(k.call) : k.tok.text)).join(" ");
+
+  // ---------------------------------------------------------------- checks
+  const run61 = () => lrRun(LR_G, "slr", "1 + 2 * 3");
+  const run71 = () => lrRun(LR_SMALL, "slr", "1 + 2 * 3");
+  const CHECKS = [
+    { source: "図 1-1・図 6-2（下から埋める順）",
+      quote: "字句 1 の上の factor が 1、その上の term が 2、その上の expr が 3、字句 2 の上の factor が 4、その上の term が 5、字句 3 の上の factor が 6、右側の term が 7、根の expr が 8 である。",
+      actual: () => run61().nodes.map((n) => `${n.sym}(${nodeYield(n)})`),
+      expected: ["<factor>(1)", "<term>(1)", "<expr>(1)", "<factor>(2)", "<term>(2)", "<factor>(3)", "<term>(2 * 3)", "<expr>(1 + 2 * 3)"] },
+    { source: "図 2-1（因子() の行番号）",
+      quote: "字句列 7 では 1 行目、5 行目、6 行目と進み、7 を読んで戻る。字句列 ( 7 ) では 1 行目、2 行目、3 行目、4 行目と進み",
+      actual: () => ["7", "( 7 )", "+ 7"].map((s) => rd(s, { start: "因子" }).calls[0].lines),
+      expected: [[1, 5, 6], [1, 2, 3, 4], [1, 5, 7]] },
+    { source: "図 2-2",
+      quote: "一つ目の ( では式、項、因子の 3 段、二つ目の ( では 6 段、7 では 9 段、一つ目の ) では 6 段、二つ目の ) では 3 段である。",
+      actual: () => rd("( ( 7 ) )").ev.filter((e) => e.t === "read").map((e) => [e.tok.text, names(e.stack).length, e.c.fn]),
+      expected: [["(", 3, "因子"], ["(", 6, "因子"], ["7", 9, "因子"], [")", 6, "因子"], [")", 3, "因子"]] },
+    { source: "図 3-1",
+      quote: "読む位置は 1 を指したまま進まず、式() の呼び出しだけが積み上がる。",
+      actual: () => leftRecursive("1 + 2", 4),
+      expected: ["1", "1", "1", "1"] },
+    { source: "図 3-3 左（<expr'> を導入）",
+      quote: "この入れ子をそのまま演算の木にすると、3 - 2 が先にまとまる右結合になり、8 - 3 - 2 が 7 と計算される。",
+      actual: () => { const a = exprPrimeAst(ll1(G_LL_SUB, "8 - 3 - 2").tree); return [astText(a), evaluate(a)]; },
+      expected: ["-(8, -(3, 2))", 7] },
+    { source: "図 3-3 右（繰り返し）",
+      quote: "右は繰り返しのループで 左 が 8 → -(8, 3) → -(-(8, 3), 2) と育つ様子で、強調した節がその周で新たに作られる。",
+      actual: () => {
+        const r = rd("8 - 3 - 2", RD9), top = r.calls.find((c) => c.fn === "式");
+        const lefts = r.ev.filter((e) => e.t === "left" && e.c === top).map((e) => astText(e.ast, false));
+        return [lefts, evaluate(r.ast)];
+      },
+      expected: [["8", "-(8, 3)", "-(-(8, 3), 2)"], 3] },
+    { source: "表 4-1（FIRST）",
+      quote: "<expr'> と <term'> の FIRST は、一つ目の選択肢の先頭 + と * に、二つ目の選択肢の ε を加えたものである。",
+      actual: () => { const { FIRST } = firstFollow(G_LL); return G_LL.nts.map((A) => `${A}: ${fmtSet(FIRST[A])}`); },
+      expected: ["<expr>: (, 数", "<expr'>: +, ε", "<term>: (, 数", "<term'>: *, ε", "<factor>: (, 数"] },
+    { source: "表 4-1（FOLLOW）・図 4-1",
+      quote: "FOLLOW(term) = { +, ), $ } になる。規則 term ::= factor term' から、FIRST(term') − ε = { * } と、term' が ε を導出しうるので FOLLOW(term) が FOLLOW(factor) に加わり、FOLLOW(factor) = { *, +, ), $ } になる。",
+      actual: () => { const { FOLLOW } = firstFollow(G_LL); return G_LL.nts.map((A) => `${A}: ${fmtSet(FOLLOW[A])}`); },
+      expected: ["<expr>: ), $", "<expr'>: ), $", "<term>: +, ), $", "<term'>: +, ), $", "<factor>: *, +, ), $"] },
+    { source: "表 4-2（( 1 + 2 ) $）",
+      quote: "次の字句が FIRST に当たれば一つ目の選択肢を、FOLLOW に当たれば ε を選ぶ。",
+      actual: () => { const r = ll1(G_LL, "( 1 + 2 )"); return [r.rows.map((x) => [x.tok.text, x.nt, x.setText, x.alt]), r.ok]; },
+      expected: [[
+        ["(", "<factor>", "FIRST(\"(\" <expr> \")\")", "\"(\" <expr> \")\""],
+        ["1", "<factor>", "FIRST(数)", "数"],
+        ["+", "<term'>", "FOLLOW(<term'>)", "ε"],
+        ["+", "<expr'>", "FIRST(\"+\" <term> <expr'>)", "\"+\" <term> <expr'>"],
+        ["2", "<factor>", "FIRST(数)", "数"],
+        [")", "<term'>", "FOLLOW(<term'>)", "ε"],
+        [")", "<expr'>", "FOLLOW(<expr'>)", "ε"],
+        ["$", "<term'>", "FOLLOW(<term'>)", "ε"],
+        ["$", "<expr'>", "FOLLOW(<expr'>)", "ε"]], true] },
+    { source: "表 4-2（1 2 $）",
+      quote: "1 2 $ では、1 を読んだ直後の <term'> で、次の字句 2（数）がどちらの集合にも属さず、その場で構文エラーが確定する。",
+      actual: () => { const r = ll1(G_LL, "1 2"); return [r.rows.map((x) => [x.tok.text, x.nt, x.setText, x.alt]), r.ok]; },
+      expected: [[["1", "<factor>", "FIRST(数)", "数"], ["2", "<term'>", null, null]], false] },
+    { source: "表 5-1",
+      quote: "次の字句が 2 から 3 に進む間、項() が戻らずに乗算を引き受けるため、2 * 3 が先にまとまる。",
+      actual: () => rd("1 + 2 * 3").ev.filter((e) => e.t === "decide").map((e) => [e.tok.text, names(e.stack).join(" → "), e.action]),
+      expected: [
+        ["1", "式 → 項 → 因子", "数 なので読み進め、因子() から戻る"],
+        ["+", "式 → 項", "* ではないのでループに入らず、項() から戻る"],
+        ["+", "式", "+ なので読み進め、項() を呼ぶ"],
+        ["2", "式 → 項 → 因子", "数 なので読み進め、因子() から戻る"],
+        ["*", "式 → 項", "* なので読み進め、因子() を呼ぶ"],
+        ["3", "式 → 項 → 因子", "数 なので読み進め、因子() から戻る"],
+        ["$", "式 → 項", "* ではないのでループを抜け、項() から戻る"],
+        ["$", "式", "+ ではないのでループを抜け、式() から戻る。次の字句が $ なので解析を終える"]] },
+    { source: "図 5-1",
+      quote: "各関数の右に、呼び出しを始めた順番 1 から 6 が付いており、式()、左の項()、その因子()、右の項()、その一つ目の因子()、二つ目の因子() の順である。",
+      actual: () => rd("1 + 2 * 3").calls.filter((c) => c.fn !== "構文解析").map((c) => `${c.fn}(${callYield(c)})`),
+      expected: ["式(1 + 2 * 3)", "項(1)", "因子(1)", "項(2 * 3)", "因子(2)", "因子(3)"] },
+    { source: "表 6-1",
+      quote: "手順 9 では、頂上が規則 <expr> ::= <expr> \"+\" <term> の右辺に一致しているが、還元せずにシフトする。",
+      actual: () => { const r = run61(); return r.rows.map((row) => `${symStack(row, true)} | ${restInput(r, row)} | ${opText(LR_G, row.op)}`); },
+      expected: [
+        "$ | 1 + 2 * 3 $ | シフト",
+        "$ 数1 | + 2 * 3 $ | 還元 <factor> ::= 数",
+        "$ <factor> | + 2 * 3 $ | 還元 <term> ::= <factor>",
+        "$ <term> | + 2 * 3 $ | 還元 <expr> ::= <term>",
+        "$ <expr> | + 2 * 3 $ | シフト",
+        "$ <expr> + | 2 * 3 $ | シフト",
+        "$ <expr> + 数2 | * 3 $ | 還元 <factor> ::= 数",
+        "$ <expr> + <factor> | * 3 $ | 還元 <term> ::= <factor>",
+        "$ <expr> + <term> | * 3 $ | シフト",
+        "$ <expr> + <term> * | 3 $ | シフト",
+        "$ <expr> + <term> * 数3 | $ | 還元 <factor> ::= 数",
+        "$ <expr> + <term> * <factor> | $ | 還元 <term> ::= <term> \"*\" <factor>",
+        "$ <expr> + <term> | $ | 還元 <expr> ::= <expr> \"+\" <term>",
+        "$ <expr> | $ | 受理"] },
+    { source: "表 6-1（回数）",
+      quote: "シフト 5 回で字句を全て読み、還元 8 回で構文木の 8 個の節を作る。",
+      actual: () => { const r = run61(); return ["shift", "reduce"].map((t) => r.rows.filter((row) => row.op.t === t).length); },
+      expected: [5, 8] },
+    { source: "表 6-2",
+      quote: "右端の列を下から上へ読むと 2, 3, 4, 7, 8, 11, 12, 13 となり、表 6-1 で還元を行った手順と同じ順に並ぶ。",
+      actual: () => run61().rows.map((row, i) => (row.op.t === "reduce" ? i + 1 : 0)).filter(Boolean),
+      expected: [2, 3, 4, 7, 8, 11, 12, 13] },
+    { source: "図 7-2",
+      quote: "状態 0 は E で状態 1、T で状態 2、数で状態 3 へ移る。状態 1 は + で状態 4 へ移り、$ なら受理する。状態 4 は T で状態 6、数で状態 3 へ移る。状態 2 と状態 6 は * で状態 5 へ移り、状態 5 は数で状態 7 へ移る。",
+      actual: () => [LR_SMALL.states.length, LR_SMALL.trans.map((t) => `${t.from} ${t.sym} ${t.to}`), LR_SMALL.table("slr").act[1].$[0].t,
+                     LR_SMALL.states[6].items.map((it) => LR_SMALL.itemText(it, "fig72"))],
+      expected: [8, ["0 E 1", "0 T 2", "0 数 3", "1 + 4", "2 * 5", "4 T 6", "4 数 3", "5 数 7", "6 * 5"], "accept",
+                 ["E ::= E + T ・", "T ::= T ・* 数"]] },
+    { source: "表 7-1",
+      quote: "手順 7 と手順 10 はどちらも状態 6 にいるが、次の字句が * か $ かで操作が分かれる。",
+      actual: () => run71().rows.map((row) => {
+        const o = row.op, op = o.t === "shift" ? `シフト ${o.to}` : o.t === "reduce" ? `還元 ${ruleText(LR_SMALL.g, o.rule)} → ${o.to}` : "受理";
+        return `${row.states.join(" ")} | ${symStack(row, false)} | ${row.tok.text} | ${op}`;
+      }),
+      expected: [
+        "0 | $ | 1 | シフト 3",
+        "0 3 | $ 数 | + | 還元 T ::= 数 → 2",
+        "0 2 | $ T | + | 還元 E ::= T → 1",
+        "0 1 | $ E | + | シフト 4",
+        "0 1 4 | $ E + | 2 | シフト 3",
+        "0 1 4 3 | $ E + 数 | * | 還元 T ::= 数 → 6",
+        "0 1 4 6 | $ E + T | * | シフト 5",
+        "0 1 4 6 5 | $ E + T * | 3 | シフト 7",
+        "0 1 4 6 5 7 | $ E + T * 数 | $ | 還元 T ::= T \"*\" 数 → 6",
+        "0 1 4 6 | $ E + T | $ | 還元 E ::= E \"+\" T → 1",
+        "0 1 | $ E | $ | 受理"] },
+    { source: "§7（状態の数）",
+      quote: "ただし、LR(0) の状態は図 7-2 の小さな文法でも 8 個、括弧を含む文法 G では 12 個あり、実用言語の文法では数百個を超える。",
+      actual: () => [LR_SMALL.states.length, LR_G.states.length],
+      expected: [8, 12] },
+    { source: "表 7-2（LR(0) と SLR(1)）",
+      quote: "次の字句が、還元する規則の左辺の FOLLOW 集合に属すれば還元する",
+      actual: () => [LR_G.table("lr0").conflicts.length > 0, LR_G.table("slr").conflicts.length],
+      expected: [true, 0] },
+    { source: "図 7-3",
+      quote: "どちらの道も開始記号に至るため、表のこの欄にはシフトと還元の両方が入り、シフト還元競合となる。",
+      actual: () => {
+        const L = LR_AMBIG, s = L.go(L.go(L.go(0, "<e>"), "-"), "<e>");
+        return L.table("slr").act[s]["-"].map((v) => v.t).sort();
+      },
+      expected: ["reduce", "shift"] },
+    { source: "表 8-2（再帰下降法）",
+      quote: "括弧の内側を読んだ 式() から戻った 因子() が、",
+      actual: () => { const e = rd("( 1 + 2").error; return [names(e.stack).join(" → "), reportParen(e)]; },
+      expected: ["式 → 項 → 因子", "1:8: \"(\" に対応する \")\" が必要だが、入力の終わりが現れた"] },
+    { source: "表 8-2（LR 構文解析）",
+      quote: "LR では、状態の項から期待される字句を列挙する手当てを加えて、初めて同程度の文面になる。",
+      actual: () => {
+        const r = lrRun(LR_G, "slr", "( 1 + 2"), row = r.rows[r.rows.length - 1];
+        const want = LR_G.states[row.state].items.map((it) => LR_G.g.rules[it.r].rhs[it.d]).filter((s) => s && !LR_G.g.isNT(s));
+        return [symStack(row, false), row.tok.text, row.op.t, `1:${row.tok.col}: ${want.map((s) => `"${s}"`).join(" または ")} が必要だが、入力の終わりが現れた`];
+      },
+      expected: ["$ ( <expr>", "$", "error", "1:8: \")\" または \"+\" が必要だが、入力の終わりが現れた"] },
+    { source: "表 9-1",
+      quote: "正しい入力では木の形まで確かめ、誤った入力では誤りの位置と期待したものが報告されることを確かめる。",
+      actual: () => ["1 + 2 * 3", "8 - 3 - 2", "(1 + 2) * 3", "((4))", "1 +", "(1 + 2", "1 2"].map((s) => {
+        const r = rd(s, RD9);
+        return r.ast ? astText(r.ast) : `${r.error.tok.index + 1} 番目の字句 ${r.error.tok.text}: ${r.error.expected}`;
+      }),
+      expected: ["+(1, *(2, 3))", "-(-(8, 3), 2)", "*(+(1, 2), 3)", "葉(4)",
+                 "3 番目の字句 $: 数 または \"(\"", "5 番目の字句 $: \")\"", "2 番目の字句 2: 入力の終わり"] },
+    { source: "図 9-1",
+      quote: "根の加算は式() が、乗算は項() が、三つの葉はそれぞれ因子() が作る。",
+      actual: () => { const out = []; (function pre(a) { out.push(`${a.op || a.leaf} ${a.by}`); if (a.op) { pre(a.l); pre(a.r); } })(rd("1 + 2 * 3", RD9).ast); return out; },
+      expected: ["+ 式", "1 因子", "* 項", "2 因子", "3 因子"] },
+    { source: "図 9-2",
+      quote: "1:8: \")\" が必要だが 入力の終わり が現れた",
+      actual: () => { const e = rd("( 1 + 2", RD9).error; return [report(e), e.stack.map((c) => c.fn).join(" "), e.line]; },
+      expected: ["1:8: \")\" が必要だが 入力の終わり が現れた", "構文解析 式 項 因子", 7] },
+  ];
+
+  return { CIRCLED, lex, G, G_LL, G_LL_SUB, SMALL, LR_G, LR_SMALL, symText, altText, ruleText, fmtSet, firstFollow,
+           ll1, yieldText, exprPrimeAst, rd, RD9, names, report, reportParen, tokDesc, astText, evaluate, leftRecursive,
+           lrRun, symStack, restInput, opText, CHECKS };
+})();
+</script>
+
+<script>
+(() => {
+  const L = Logic;
+  const C = L.CIRCLED;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const NTS = new Set(["<expr>", "<term>", "<factor>", "<expr'>", "<term'>", "E", "T", "S'"]);
+  const sym = (s, cls = "") => `<span class="sym${NTS.has(s) ? " nt" : ""}${cls ? " " + cls : ""}">${esc(s)}</span>`;
+  const tokStrip = (toks, cur, o = {}) =>
+    `<div class="toks">${o.title ? `<span class="rowlbl">${esc(o.title)}</span>` : ""}` +
+    toks.map((t, i) => `<span class="tk${o.bad === i ? " bad" : i < cur ? " done" : i === cur ? " cur" : ""}">${esc(t.text)}</span>`).join("") + `</div>`;
+  const tokName = (t) => (t.kind === "数" ? `${t.text}（数）` : t.text);
+  function pressGroup(attr, value) {
+    document.querySelectorAll(`[${attr}]`).forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute(attr) === value)));
+  }
+
+  // ---------------------------------------------------------------- tree drawing
+  // view: { label, kind: "nt"|"t"|"fn"|"op"|"eps", kids }. rows: "height" puts every leaf on the
+  // last row (parse trees); "depth" places nodes by depth (ASTs).
+  function textW(s, px) { let w = 0; for (const ch of s) w += /[　-鿿＀-￯]/.test(ch) ? px : px * 0.6; return w; }
+  function treeSVG(root, o = {}) {
+    const DX = o.dx || 70, DY = o.dy || 62, NH = 30, PADX = 14, PADY = 10, FS = 16;
+    const all = [];
+    let leaves = 0;
+    (function walk(n, d, parent) {
+      n._d = d; n._p = parent; all.push(n);
+      if (!n.kids.length) { n._x = PADX + leaves++ * DX + DX / 2; n._h = 0; }
+      else {
+        n.kids.forEach((k) => walk(k, d + 1, n));
+        n._x = (n.kids[0]._x + n.kids[n.kids.length - 1]._x) / 2;
+        n._h = 1 + Math.max(...n.kids.map((k) => k._h));
+      }
+    })(root, 0, null);
+    const last = o.rows === "height" ? root._h : Math.max(...all.map((n) => n._d));
+    all.forEach((n) => { n._y = PADY + (o.rows === "height" ? root._h - n._h : n._d) * DY; });
+    const W = leaves * DX + PADX * 2 + (o.extraW || 0), H = PADY * 2 + last * DY + NH + (o.sub ? 22 : 0);
+    const vis = (n) => !o.vis || o.vis(n);
+    let eg = "", ng = "";
+    for (const n of all) for (const k of n.kids) {
+      if (vis(n) && vis(k) && (!o.edge || o.edge(n, k))) eg += `<line class="tv-edge" x1="${n._x}" y1="${n._y + NH}" x2="${k._x}" y2="${k._y}"/>`;
+    }
+    for (const n of all) {
+      if (!vis(n)) continue;
+      const w = Math.max(34, textW(n.label, FS) + 16);
+      const cls = (o.cls && o.cls(n)) || `n-${n.kind}`;
+      ng += `<g${o.isNew && o.isNew(n) ? ' class="new"' : ""}><rect class="${cls}" x="${n._x - w / 2}" y="${n._y}" width="${w}" height="${NH}" rx="${n.kind === "t" || n.kind === "op" ? 14 : 4}"/>` +
+            `<text class="tv-lab" x="${n._x}" y="${n._y + 21}">${esc(n.label)}</text>`;
+      const b = o.badge && o.badge(n);
+      if (b) ng += `<text class="tv-badge" x="${n._x + w / 2 + 3}" y="${n._y + 6}">${esc(b)}</text>`;
+      const s = o.sub && o.sub(n);
+      if (s) ng += `<text class="tv-sub" x="${n._x}" y="${n._y + NH + 17}">${esc(s)}</text>`;
+      ng += `</g>`;
+    }
+    return `<svg class="tv" viewBox="0 0 ${W} ${H}" style="width:${Math.round(W * 1.45)}px;min-width:${Math.round(W * 0.875)}px" role="img" aria-label="${esc(o.aria || "")}">${eg}${ng}</svg>`;
+  }
+  const astView = (a) => (a.leaf !== undefined ? { label: String(a.leaf), kind: "t", kids: [], ast: a }
+                                                : { label: a.op, kind: "op", kids: [astView(a.l), astView(a.r)], ast: a });
+
+  // ---------------------------------------------------------------- shared run of table 6-1
+  const run61 = L.lrRun(L.LR_G, "slr", "1 + 2 * 3");
+  const lrView = (node) => ({ label: node.sym, kind: "nt", ref: node,
+    kids: node.kids.map((e) => (e.node ? lrView(e.node) : { label: e.tok.text, kind: "t", ref: e.tok, kids: [] })) });
+
+  // ---------------------------------------------------------------- §1
+  (() => {
+    const root = lrView(run61.tree);
+    const pre = [];
+    (function walk(n) { if (n.kind === "nt") { n.pre = pre.length; pre.push(n); n.kids.forEach(walk); } })(root);
+    const N = pre.length;
+    let mode = "td", k = 0;
+    function render() {
+      const td = mode === "td";
+      const expanded = (n) => n && n.kind === "nt" && n.pre < k;
+      const built = (n) => n.kind === "nt" && n.ref.order < k;
+      const vis = (n) => n.kind === "t" || (td ? n === root || expanded(n._p) : built(n));
+      const cur = !k ? null : td ? pre[k - 1] : pre.find((n) => n.ref.order === k - 1);
+      $("s1-stage").innerHTML = treeSVG(root, {
+        rows: "height", dx: 78, extraW: 18, vis,
+        edge: (p) => (td ? expanded(p) : built(p)),
+        cls: (n) => (n === cur ? "n-hl" : null),
+        isNew: (n) => (td ? cur && n._p === cur : n === cur),
+        badge: (n) => (td ? (expanded(n) ? C[n.pre] : "") : built(n) ? C[n.ref.order] : ""),
+        aria: `1 + 2 * 3 の構文木を${td ? "上" : "下"}から埋める途中。規則を ${k} 回使った`,
+      });
+      let msg;
+      if (!k) {
+        msg = "分かっているのは、根の <expr> と、最下段の字句 1 + 2 * 3 だけである。" +
+              (td ? "上から埋めるときは、根から規則で展開していく。" : "下から埋めるときは、字句の側から右辺に一致する並びをまとめていく。");
+      } else if (td) {
+        const r = cur.ref.rule, alts = L.LR_G.g.alts(r.lhs).map((a) => L.altText(L.LR_G.g, a.rhs));
+        msg = `${C[k - 1]} ${r.lhs} を ${L.altText(L.LR_G.g, r.rhs)} に展開する（選択肢は ${alts.join(" と ")}）。`;
+      } else {
+        msg = `${C[k - 1]} ${cur.kids.map((c) => c.label).join(" ")} を ${cur.label} にまとめる（規則 ${L.ruleText(L.LR_G.g, cur.ref.rule)}）。`;
+      }
+      if (k === N) msg += td ? "規則 8 回で字句列に行き着いた。根に近い節ほど先に決まる。" : "規則 8 回で根の <expr> に行き着いた。葉に近い節ほど先にでき、根が最後にできる。";
+      $("s1-status").textContent = msg;
+      $("s1-next").disabled = k >= N;
+    }
+    document.querySelectorAll("[data-s1]").forEach((b) => b.addEventListener("click", () => { mode = b.dataset.s1; pressGroup("data-s1", mode); k = 0; render(); }));
+    $("s1-next").addEventListener("click", () => { if (k < N) { k++; render(); } });
+    $("s1-reset").addEventListener("click", () => { k = 0; render(); });
+    render();
+  })();
+
+  // ---------------------------------------------------------------- §2
+  (() => {
+    const CODE = [
+      "手続き 因子()　— <factor> ::= \"(\" <expr> \")\" | 数",
+      "1. もし 次の字句() が \"(\" ならば",
+      "2.   読み進める()",
+      "3.   式()",
+      "4.   期待する(\")\")",
+      "5. そうでなく 次の字句() が 数 ならば",
+      "6.   読み進める()",
+      "7. そうでなければ 構文エラーとする",
+    ];
+    const r = L.rd("( ( 7 ) )");
+    const reads = r.ev.filter((e) => e.t === "read");
+    let k = 0;
+    function render() {
+      const e = k ? reads[k - 1] : null;
+      $("s2-code").innerHTML = CODE.map((line, i) => {
+        const cls = i === 0 ? "head" : !e ? "" : e.line === i ? "now" : e.lines.includes(i) ? "past" : "";
+        return `<li class="${cls}">${esc(line)}</li>`;
+      }).join("");
+      $("s2-cols").innerHTML = reads.map((x, j) => {
+        const shown = j < k, fns = L.names(x.stack);
+        const cells = shown ? fns.map((f, i) => `<div class="cell${i === fns.length - 1 ? " top" : ""}">${f}</div>`).join("") + `<div class="cnt">${fns.length} 段</div>` : "";
+        return `<div class="col"><span class="tk${j === k - 1 ? " cur" : shown ? "" : " done"}">${esc(x.tok.text)}</span>${cells}</div>`;
+      }).join("");
+      let msg;
+      if (!e) msg = "( ( 7 ) ) を 式() から解析する。式() が 項() を、項() が 因子() を呼んだところで、最初の字句を読む。";
+      else {
+        const d = L.names(e.stack).length, t = e.tok.text;
+        if (t === "(") msg = `${d} 段目の 因子() が、1 行目で次の字句 ( を見て "(" の選択肢を選び、2 行目で ( を読み進めた。続く 3 行目で 式() を呼ぶので、式・項・因子 の 3 段が積み重なる。`;
+        else if (t === ")") msg = `${d} 段目の 因子() が、3 行目で呼んだ 式() から戻り、4 行目の 期待する(")") で ) を照合して読み進めた。この 因子() が戻ると、段は 3 つ減る。`;
+        else msg = `${d} 段目の 因子() が、1 行目と 5 行目で次の字句 ${t}（数）を見て 数 の選択肢を選び、6 行目で ${t} を読み進めた。`;
+      }
+      $("s2-status").textContent = msg;
+      $("s2-next").disabled = k >= reads.length;
+    }
+    $("s2-next").addEventListener("click", () => { if (k < reads.length) { k++; render(); } });
+    $("s2-reset").addEventListener("click", () => { k = 0; render(); });
+    render();
+  })();
+
+  // ---------------------------------------------------------------- §3
+  (() => {
+    const SRC = "8 - 3 - 2";
+    const toks = L.lex(SRC).toks;
+    const GRAMMAR = {
+      lr: "<expr> ::= <expr> \"+\" <term> | <expr> \"-\" <term> | <term>\n\n手続き 式()　— 右辺 <expr> \"-\" <term> をそのまま写したもの\n1. 式()\n2. 期待する(\"-\")\n3. 項()",
+      ep: "<expr>  ::= <term> <expr'>\n<expr'> ::= \"+\" <term> <expr'> | \"-\" <term> <expr'> | ε",
+      it: "<expr> ::= <term> { ( \"+\" | \"-\" ) <term> }\n\n手続き 式()\n1. 左 ← 項()\n2. 次の字句() が \"+\" か \"-\" である間、3〜5 を繰り返す\n3.   演算子 ← 次の字句()、読み進める()\n4.   右 ← 項()\n5.   左 ← 節(演算子, 左, 右)\n6. 左 を返す",
+    };
+    function render(mode) {
+      pressGroup("data-s3", mode);
+      $("s3-grammar").textContent = GRAMMAR[mode];
+      const st = $("s3-stage"), status = $("s3-status");
+      status.classList.toggle("err", mode === "lr");
+      if (mode === "lr") {
+        const seen = L.leftRecursive(SRC, 4);
+        st.innerHTML = tokStrip(toks, 0, { title: "読む位置" }) +
+          `<div class="calls" aria-label="式() の呼び出し。下が外側">${seen.map((t, i) => `<div class="cell">式()<span class="rowlbl">${i + 1} 段目: 読む位置は ${esc(t)}</span></div>`).join("")}<div class="cell" style="border-style:dashed">…</div></div>`;
+        status.textContent = "式() は 1 行目で、字句を一つも読まずに 式() を呼ぶ。読む位置は 8 のまま進まないので、どの段も 1 段目と同じ状況から同じ手順を始め、終わる理由がない。やがて呼び出しのための記憶を使い果たして異常終了する。";
+      } else if (mode === "ep") {
+        const t = L.ll1(L.G_LL_SUB, SRC).tree;
+        const view = (n) => (n.tok ? { label: n.tok.text, kind: "t", kids: [] }
+          : n.eps ? { label: "ε", kind: "eps", kids: [] }
+          : n.sym === "<term>" ? { label: "<term>", kind: "nt", kids: [{ label: L.yieldText(n), kind: "t", kids: [] }] }
+          : { label: n.sym, kind: "nt", kids: n.kids.map(view) });
+        const a = L.exprPrimeAst(t);
+        st.innerHTML = `<div class="stages"><div><div class="stage">${treeSVG(view(t), { rows: "depth", dx: 62, cls: (n) => (n.label === "<expr'>" ? "n-hl" : null), aria: "<expr'> を導入した文法による 8 - 3 - 2 の構文木。<expr'> が右下へ伸びる" })}</div><p>構文木（&lt;term&gt; の下は数一つに縮めた）</p></div>` +
+          `<div><div class="stage">${treeSVG(astView(a), { rows: "depth", dx: 54, cls: (n) => (n.ast === a.r ? "n-hl" : null), aria: "そのまま演算の木にした -(8, -(3, 2))" })}</div><p>そのまま演算の木にすると</p></div></div>` +
+          `<p class="result">結果 <code>${esc(L.astText(a))}</code> = 8 - 1 = <b>${L.evaluate(a)}</b>（右結合）</p>`;
+        status.textContent = "<expr'> は右下へ伸び、2 つ目の減算は 1 つ目の減算の後ろにある <expr'> の内側に入る。この入れ子をそのまま演算の木にすると、強調した 3 - 2 が先にまとまり 7 になる。左結合にするには、組んだ左側の木を <expr'> の関数に引数として渡していく工夫が要る。";
+      } else {
+        const r = L.rd(SRC, L.RD9), top = r.calls.find((c) => c.fn === "式");
+        const lefts = r.ev.filter((e) => e.t === "left" && e.c === top).map((e) => e.ast);
+        const names = ["ループ前", "1 周目の後", "2 周目の後"];
+        st.innerHTML = `<div class="stages">${lefts.map((a, i) => `<div><div class="stage">${treeSVG(astView(a), { rows: "depth", dx: 50, cls: (n) => (i && n.ast === a ? "n-hl" : null), aria: `${names[i]}の 左: ${L.astText(a, false)}` })}</div><p>${names[i]}　左 = ${esc(L.astText(a, false))}</p></div>`).join("")}</div>` +
+          `<p class="result">結果 <code>${esc(L.astText(r.ast, false))}</code> = 5 - 2 = <b>${L.evaluate(r.ast)}</b>（左結合）</p>`;
+        status.textContent = "式() は 1 行目で 項() から 8 を得て 左 とする。次の字句 - を見てループに入り、一周目で 左 は -(8, 3)、二周目で -(-(8, 3), 2) になる。強調した新しい節は常に古い木の上にでき、古い木はその左の子になるので、8 - 3 が先にまとまって 3 になる。";
+      }
+    }
+    document.querySelectorAll("[data-s3]").forEach((b) => b.addEventListener("click", () => render(b.dataset.s3)));
+    render("it");
+  })();
+
+  // ---------------------------------------------------------------- §4
+  (() => {
+    const g = L.G_LL;
+    $("s4-grammar").textContent = g.nts.map((A) => `${A.padEnd(8)} ::= ${g.alts(A).map((r) => L.altText(g, r.rhs)).join(" | ")}`).join("\n");
+    const { FIRST, FOLLOW } = L.firstFollow(g);
+    let src = "( 1 + 2 )", run = L.ll1(g, src), k = 0;
+    const cell = (set, on, tok, miss) =>
+      `<td class="${on ? "on" : miss ? "miss" : ""}">${[...set].sort((a, b) => "*+(数)$ε".indexOf(a) - "*+(数)$ε".indexOf(b)).map((x) => `<span class="el${on && x === tok ? " hit" : ""}">${esc(x)}</span>`).join(", ")}</td>`;
+    function render() {
+      const row = k ? run.rows[k - 1] : null;
+      const done = k === run.rows.length;
+      $("s4-toks").innerHTML = tokStrip(run.toks, row ? row.tok.index : 0, { title: "字句列" });
+      $("s4-sets").innerHTML = `<table class="sets"><thead><tr><th>非終端記号</th><th>FIRST</th><th>FOLLOW</th></tr></thead><tbody>` +
+        g.nts.map((A) => {
+          const here = row && row.nt === A;
+          return `<tr${here ? ' class="on"' : ""}><td><code>${esc(A)}</code></td>` +
+            cell(FIRST[A], here && row.set === "FIRST", row && row.tok.kind, here && !row.set) +
+            cell(FOLLOW[A], here && row.set === "FOLLOW", row && row.tok.kind, here && !row.set) + `</tr>`;
+        }).join("") + `</tbody></table>`;
+      $("s4-log").innerHTML = `<table class="log"><thead><tr><th>次の字句</th><th>判断する非終端記号</th><th>当たった集合</th><th>選んだ選択肢</th></tr></thead><tbody>` +
+        run.rows.map((x, i) => `<tr class="${i === k - 1 ? "now" : i >= k ? "later" : ""}"><td><code>${esc(x.tok.text)}</code></td><td><code>${esc(x.nt)}</code></td><td>${x.setText ? esc(x.setText) : "どちらにも属さない"}</td><td>${x.alt ? esc(x.alt) : "選べない。構文エラー"}</td></tr>`).join("") +
+        `</tbody></table>`;
+      let msg;
+      if (!row) msg = `字句列 ${src} $ を <expr> から解析する。<expr> と <term> は選択肢が一つなので判断は生じない。「次へ」で、選択肢をもつ <factor>・<term'>・<expr'> の判断を一つ進める。`;
+      else if (row.set === "FIRST") msg = `次の字句 ${tokName(row.tok)} を見て、${row.nt} の選択肢 ${row.alt} を選ぶ。${row.tok.text} は ${row.setText} にある。`;
+      else if (row.set === "FOLLOW") msg = `次の字句 ${tokName(row.tok)} を見て、${row.nt} の選択肢 ε を選ぶ。${row.tok.text} は ${row.nt} のもう一方の選択肢の FIRST { ${L.fmtSet([...FIRST[row.nt]].filter((x) => x !== "ε"))} } に無く、FOLLOW(${row.nt}) にある。`;
+      else msg = `次の字句 ${tokName(row.tok)} を見ても、${row.nt} の選択肢を選べない。FIRST は { ${L.fmtSet([...FIRST[row.nt]].filter((x) => x !== "ε"))} }、FOLLOW は { ${L.fmtSet(FOLLOW[row.nt])} } で、どちらにも無い。ここで構文エラーが確定する。`;
+      if (done && run.ok) msg += "入力の終わりなので受理した。";
+      $("s4-status").textContent = msg;
+      $("s4-status").classList.toggle("err", !!row && !row.set);
+      $("s4-next").disabled = done;
+    }
+    document.querySelectorAll("[data-s4]").forEach((b) => b.addEventListener("click", () => {
+      src = b.dataset.s4; pressGroup("data-s4", src); run = L.ll1(g, src); k = 0; render();
+    }));
+    $("s4-next").addEventListener("click", () => { if (k < run.rows.length) { k++; render(); } });
+    $("s4-reset").addEventListener("click", () => { k = 0; render(); });
+    render();
+  })();
+
+  // ---------------------------------------------------------------- §5
+  (() => {
+    const r = L.rd("1 + 2 * 3");
+    const decides = r.ev.map((e, i) => ({ e, i })).filter((x) => x.e.t === "decide");
+    const callAt = new Map(), readAt = new Map();
+    r.ev.forEach((e, i) => { if (e.t === "call") callAt.set(e.c, i); if (e.t === "read") readAt.set(e.tok, i); });
+    const callView = (c) => ({ label: `${c.fn}()`, kind: "fn", ref: c,
+      kids: c.kids.map((k) => (k.call ? callView(k.call) : { label: k.tok.text, kind: "t", tok: k.tok, kids: [] })) });
+    const root = callView(r.calls.find((c) => c.fn === "式"));
+    const order = new Map(r.calls.filter((c) => c.fn !== "構文解析").map((c, i) => [c, i]));
+    const N = decides.length;
+    let k = 1;
+    function render() {
+      const done = k > N;
+      const at = done ? r.ev.length : decides[k - 1].i;
+      const d = done ? null : decides[k - 1].e;
+      const active = new Set(d ? d.stack : []);
+      const vis = (n) => (n.kind === "fn" ? callAt.get(n.ref) <= at : readAt.get(n.tok) < at);
+      $("s5-toks").innerHTML = tokStrip(r.toks, d ? d.tok.index : r.toks.length - 1, { title: "次の字句" });
+      $("s5-stack").innerHTML = `<span class="rowlbl">手順 ${done ? "—" : k}　実行中の関数</span>` +
+        (d ? L.names(d.stack).map((f, i, a) => `<span class="sym${i === a.length - 1 ? " hl" : " nt"}">${f}</span>`).join("→") : "（なし）");
+      $("s5-stage").innerHTML = treeSVG(root, {
+        rows: "height", dx: 76, extraW: 18, vis,
+        cls: (n) => (n.kind !== "fn" || !active.has(n.ref) ? null : n.ref === d.c ? "n-hl" : "n-act"),
+        badge: (n) => (n.kind === "fn" ? C[order.get(n.ref)] : ""),
+        aria: `1 + 2 * 3 を解析する呼び出し木。${done ? "解析を終えた" : `手順 ${k}`}`,
+      });
+      $("s5-status").textContent = done
+        ? "解析を終えた。番号（呼び出しを始めた順）は根から葉へ進んだ。戻るのは葉の側が先で、右の 項() は 2 * 3 をまとめてから 式() に戻り、式() がそれを 1 と加算で結んだ。"
+        : `${d.c.fn}() が次の字句 ${tokName(d.tok)} を見る。${d.action}。`;
+      $("s5-next").disabled = done;
+    }
+    $("s5-next").addEventListener("click", () => { if (k <= N) { k++; render(); } });
+    $("s5-reset").addEventListener("click", () => { k = 1; render(); });
+    render();
+  })();
+
+  // ---------------------------------------------------------------- §6
+  (() => {
+    const run = run61, rows = run.rows, LG = L.LR_G.g;
+    const root = lrView(run.tree);
+    const rhsAtTop = (syms) => {
+      // Longest rule of G whose right side equals the top of the stack.
+      let best = null;
+      for (const r of LG.rules) {
+        if (r.lhs === "S'" || r.rhs.length > syms.length) continue;
+        if (r.rhs.every((s, i) => syms[syms.length - r.rhs.length + i].sym === s) && (!best || r.rhs.length > best.rhs.length)) best = r;
+      }
+      return best;
+    };
+    let k = 1;
+    function render() {
+      const done = k > rows.length;
+      const row = done ? null : rows[k - 1];
+      const madeBefore = done ? run.nodes.length : rows.slice(0, k - 1).filter((x) => x.op.t === "reduce").length;
+      const last = madeBefore ? run.nodes[madeBefore - 1] : null;
+      const showRow = row || rows[rows.length - 1];
+      const shown = showRow.syms.map((s) => (s.sym === "数" ? "数" + s.tok.text : s.sym));
+      $("s6-stack").innerHTML = `<span class="rowlbl">${done ? "最後の" : `手順 ${k} の`}スタック（左が底）</span>${sym("$")}` +
+        shown.map((s) => sym(s)).join("");
+      $("s6-input").innerHTML = `<span class="rowlbl">残りの入力</span>` + run.toks.slice(showRow.p).map((t, i) => `<span class="tk${i === 0 && !done ? " cur" : ""}">${esc(t.text)}</span>`).join("");
+      $("s6-stage").innerHTML = treeSVG(root, {
+        rows: "height", dx: 78, extraW: 18,
+        vis: (n) => n.kind === "t" || n.ref.order < madeBefore,
+        edge: (p) => p.kind === "nt" && p.ref.order < madeBefore,
+        cls: (n) => (last && n.ref === last ? "n-hl" : null),
+        isNew: (n) => last && n.ref === last,
+        badge: (n) => (n.kind === "nt" && n.ref.order < madeBefore ? C[n.ref.order] : ""),
+        aria: `1 + 2 * 3 の構文木。還元で作った節は ${madeBefore} 個`,
+      });
+      let msg;
+      if (done) msg = "受理した。シフト 5 回、還元 8 回で、木の節 ①〜⑧ を葉の側から作った。還元した手順 2, 3, 4, 7, 8, 11, 12, 13 を逆の順にたどると、毎回いちばん右の非終端記号を書き換える最右導出になる。";
+      else if (row.op.t === "shift") {
+        msg = `手順 ${k}: 次の字句 ${tokName(row.tok)} を積む（シフト）。`;
+        const m = rhsAtTop(row.syms);
+        if (m) msg += `頂上の ${m.rhs.join(" ")} は ${L.ruleText(LG, m)} の右辺に一致するが、次の字句が ${row.tok.text} なのでまとめない。ここでまとめると ${m.lhs} の直後に ${row.tok.text} が積まれ、それに合う右辺が文法 G にないので行き詰まる（解説ページ図 6-1）。どちらを選ぶかを決める仕組みは §7 で扱う。`;
+      } else if (row.op.t === "reduce") {
+        const n = row.op.rule.rhs.length, top = shown.slice(shown.length - n).join(" ");
+        msg = `手順 ${k}: 頂上の ${top} を ${row.op.rule.lhs} にまとめる（還元 ${L.ruleText(LG, row.op.rule)}）。木に節 ${C[row.op.node.order]} ができる。`;
+      } else msg = `手順 ${k}: スタックに開始記号 <expr> だけが残り、入力を読み終えたので受理する。`;
+      $("s6-status").textContent = msg;
+      const b = $("s6-next");
+      b.textContent = done ? "終了" : row.op.t === "shift" ? "シフト" : row.op.t === "reduce" ? "還元" : "受理";
+      b.disabled = done;
+    }
+    $("s6-next").addEventListener("click", () => { if (k <= rows.length) { k++; render(); } });
+    $("s6-reset").addEventListener("click", () => { k = 1; render(); });
+    render();
+  })();
+
+  // ---------------------------------------------------------------- §7
+  (() => {
+    const LS = L.LR_SMALL, run = L.lrRun(LS, "slr", "1 + 2 * 3"), rows = run.rows;
+    // Positions follow figure 7-2 of the parent page.
+    const BOX = { 0: [8, 26, 140, 116], 1: [215, 26, 140, 60], 4: [432, 26, 140, 79], 3: [215, 120, 140, 40],
+                  6: [432, 136, 140, 60], 2: [215, 206, 140, 60], 5: [432, 226, 140, 40], 7: [432, 300, 140, 40] };
+    const ARROW = { "0 E": ["M 148 55 L 211 55", 181, 49, "middle"], "1 +": ["M 355 55 L 428 55", 391, 49, "middle"],
+                    "0 数": ["M 148 132 L 211 140", 178, 128, "middle"], "0 T": ["M 60 142 L 60 235 L 211 235", 70, 190, "start"],
+                    "4 T": ["M 502 105 L 502 132", 512, 121, "start"], "4 数": ["M 440 105 L 359 132", 388, 145, "middle"],
+                    "6 *": ["M 502 196 L 502 222", 512, 212, "start"], "2 *": ["M 355 240 L 428 240", 391, 234, "middle"],
+                    "5 数": ["M 502 266 L 502 296", 512, 285, "start"] };
+    function fig(cur, via) {
+      let s = `<defs><marker id="s7-ah" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M 0 0 L 9 4.5 L 0 9 z" style="fill: var(--c-accent)"/></marker>` +
+              `<marker id="s7-ah-on" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M 0 0 L 7 3.5 L 0 7 z" style="fill: var(--c-warn)"/></marker></defs>`;
+      LS.trans.forEach((t) => {
+        const key = `${t.from} ${t.sym}`, [d, x, y, anchor] = ARROW[key], on = key === via;
+        s += `<path d="${d}" class="fa-arrow${on ? " on" : ""}" marker-end="url(#${on ? "s7-ah-on" : "s7-ah"})"/>` +
+             `<text x="${x}" y="${y}" class="fa-sym" style="text-anchor:${anchor}">${esc(t.sym)}</text>`;
+      });
+      s += `<text x="285" y="106" class="fa-lab">$ なら受理</text>`;
+      LS.states.forEach((st, i) => {
+        const [x, y, w, h] = BOX[i];
+        s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" class="${i === cur ? "svg-hl" : "svg-cell"}"/>` +
+             `<text x="${x + w / 2}" y="${y + 16}" class="fa-lab">状態 ${i}</text>` +
+             st.items.map((it, j) => `<text x="${x + w / 2}" y="${y + 35 + 19 * j}" class="fa-item">${esc(LS.itemText(it, "fig72"))}</text>`).join("");
+      });
+      return `<svg class="fa" viewBox="0 0 580 348" style="width:841px;min-width:580px" role="img" aria-label="小さな文法の LR(0) オートマトン。現在の状態は ${cur}">${s}</svg>`;
+    }
+    const itemFor = (state, pred) => LS.states[state].items.find(pred);
+    let k = 1;
+    function render() {
+      const done = k > rows.length;
+      const row = done ? rows[rows.length - 1] : rows[k - 1];
+      const prev = k > 1 ? rows[k - 2] : null;
+      let via = null;
+      if (prev && prev.op.t === "shift") via = `${prev.state} ${prev.tok.kind}`;
+      if (prev && prev.op.t === "reduce") via = `${prev.op.from} ${prev.op.rule.lhs}`;
+      $("s7-fig").innerHTML = fig(row.state, via);
+      const n = row.states.length;
+      $("s7-stack").innerHTML = `<div class="lrstk" style="grid-template-columns:auto repeat(${n}, auto) auto auto">` +
+        `<span class="rowlbl">状態スタック</span>${row.states.map((s, i) => `<span class="st${i === n - 1 ? " top" : ""}">${s}</span>`).join("")}<span></span><span class="rowlbl">次の字句</span>` +
+        `<span class="rowlbl">記号スタック</span>${["$", ...row.syms.map((x) => x.sym)].map((s) => sym(s)).join("")}<span></span><span class="tk cur">${esc(row.tok.text)}</span></div>`;
+      const s = row.state, t = row.tok;
+      let msg;
+      if (done) msg = "受理した。手順 7 と手順 10 はどちらも状態 6 にいたが、次の字句 * ではシフト、$ では還元に分かれた。";
+      else if (row.op.t === "shift") {
+        const it = itemFor(s, (x) => LS.g.rules[x.r].rhs[x.d] === t.kind);
+        msg = `手順 ${k}: 状態 ${s} と次の字句 ${tokName(t)} で表を引く → シフトして状態 ${row.op.to} へ。状態 ${s} の項 ${LS.itemText(it, "fig72")} が ${t.kind} を待っている。`;
+      } else if (row.op.t === "reduce") {
+        const o = row.op, it = itemFor(s, (x) => x.r === o.rule.id && x.d === o.rule.rhs.length);
+        msg = `手順 ${k}: 状態 ${s} と次の字句 ${tokName(t)} で表を引く → 還元 ${L.ruleText(LS.g, o.rule)}。項 ${LS.itemText(it, "fig72")} は右辺を読み終えており、${t.kind} は FOLLOW(${o.rule.lhs}) = { ${L.fmtSet(LS.FOLLOW[o.rule.lhs])} } に属する。` +
+              `${o.n} 個取り除くと頂上は状態 ${o.from} になり、${o.rule.lhs} で状態 ${o.to} へ移る。`;
+      } else msg = `手順 ${k}: 状態 ${s} と次の字句 ${t.text} で表を引く → 受理する。`;
+      $("s7-status").textContent = msg;
+      const b = $("s7-next");
+      b.textContent = done ? "終了" : row.op.t === "shift" ? "シフト" : row.op.t === "reduce" ? "還元" : "受理";
+      b.disabled = done;
+    }
+    $("s7-next").addEventListener("click", () => { if (k <= rows.length) { k++; render(); } });
+    $("s7-reset").addEventListener("click", () => { k = 1; render(); });
+    render();
+  })();
+
+  // ---------------------------------------------------------------- §8
+  (() => {
+    const SRC = "( 1 + 2";
+    const e = L.rd(SRC).error;
+    const lr = L.lrRun(L.LR_G, "slr", SRC), row = lr.rows[lr.rows.length - 1];
+    const items = L.LR_G.states[row.state].items;
+    const want = items.map((it) => L.LR_G.g.rules[it.r].rhs[it.d]).filter((s) => s && !L.LR_G.g.isNT(s));
+    function render(mode) {
+      pressGroup("data-s8", mode);
+      $("s8-toks").innerHTML = tokStrip(e.toks || L.lex(SRC).toks, e.tok.index, { title: "字句列" }) +
+        `<p class="note-src" style="margin:0">誤りを見つける位置: ${e.tok.index + 1} 番目の字句 $（1 行 ${e.tok.col} 列）</p>`;
+      let clue, msg, status, src = "";
+      if (mode === "rd") {
+        clue = `<span class="rowlbl">手掛かり: 実行中の関数（左が外側）</span>` +
+          e.stack.map((c, i, a) => `<span class="sym${i === a.length - 1 ? " hl" : " nt"}">${c.fn}()</span>`).join("→") +
+          `<br><span class="rowlbl">照合しようとしていた終端記号</span><code>")"</code>`;
+        msg = L.reportParen(e);
+        status = "括弧の内側を読んだ 式() から戻った 因子() が、期待する(\")\") で $ に当たった。この 因子() は自分で ( を読んでいるので、何が足りないかを名指しできる。";
+      } else {
+        clue = `<span class="rowlbl">手掛かり: 記号スタック</span>${["$", ...row.syms.map((x) => x.sym)].map((s) => sym(s)).join("")}` +
+          `<br><span class="rowlbl">表の欄（この状態 × 次の字句 $）</span><span class="sym bad">空</span>`;
+        if (mode === "lr+") {
+          clue += `<ul>${items.map((it) => `<li><code>${esc(L.LR_G.itemText(it, "fig71"))}</code></li>`).join("")}</ul>`;
+          msg = `1:${row.tok.col}: ${want.map((s) => `"${s}"`).join(" または ")} が必要だが、入力の終わりが現れた`;
+          status = `この状態の項は上の ${items.length} つで、・の直後にある字句は ${want.join(" と ")} である。これを期待される字句として列挙すると、再帰下降法と同程度の文面になる。`;
+          src = "この状態の項は、このページで文法 G から求めたものである。";
+        } else {
+          msg = `1:${row.tok.col}: 構文エラー`;
+          status = "$ ( <expr> まで還元した状態で、次の字句 $ の欄が空であった。手元にあるのは状態と次の字句だけで、何が足りないかは表から直接には分からない。";
+        }
+      }
+      $("s8-clue").innerHTML = clue;
+      $("s8-report").textContent = msg;
+      $("s8-status").textContent = status;
+      $("s8-src").textContent = src;
+    }
+    document.querySelectorAll("[data-s8]").forEach((b) => b.addEventListener("click", () => render(b.dataset.s8)));
+    render("rd");
+  })();
+
+  // ---------------------------------------------------------------- §9
+  (() => {
+    const CASES = [["優先順位", "1 + 2 * 3"], ["結合の向き", "8 - 3 - 2"], ["括弧による結び付き", "(1 + 2) * 3"], ["括弧の入れ子", "((4))"],
+                   ["オペランドの欠落", "1 +"], ["閉じ括弧の欠落", "(1 + 2"], ["余分な字句", "1 2"]];
+    const input = $("s9-in");
+    $("s9-chips").innerHTML = CASES.map(([v, s]) => `<button type="button" class="chip" data-v="${esc(s)}" aria-label="${esc(v)}: ${esc(s)}">${esc(v)}　<code>${esc(s)}</code></button>`).join("");
+    function render() {
+      const src = input.value, out = $("s9-out");
+      const view = CASES.find(([, s]) => s === src);
+      const head = view ? `<p class="note-src" style="margin:0.2rem 0">観点: ${esc(view[0])}</p>` : "";
+      const r = L.rd(src, L.RD9);
+      if (r.lexError) { out.innerHTML = head + `<p class="status err">「${esc(r.lexError.ch)}」はこの例の字句に無い。使えるのは数・+ - * /・括弧である。</p>`; return; }
+      if (r.toks.length > 16) { out.innerHTML = head + `<p class="status err">この例では字句 15 個までとする。</p>`; return; }
+      if (r.ast) {
+        out.innerHTML = head + `<div class="stage">${treeSVG(astView(r.ast), { rows: "depth", dx: 66, sub: (n) => `${n.ast.by}()`, aria: `AST ${L.astText(r.ast)}` })}</div>` +
+          `<p class="result">AST: <code>${esc(L.astText(r.ast))}</code></p>` +
+          `<p class="status">${r.ast.leaf !== undefined ? "括弧は節にならず、因子() が作った葉一つが返る。" : `木の下の名前は、その節を作った関数である。葉は 因子() が作り、項() と 式() は戻ってきた部分木を演算子で結ぶ。`}</p>`;
+      } else {
+        const e = r.error;
+        const by = e.c.fn === "構文解析" ? "構文解析() の 2 行目 期待する($)" : e.line === 7 ? "因子() の 7 行目 期待する(\")\")" : "因子() の 9 行目";
+        out.innerHTML = head + tokStrip(r.toks, -1, { title: "字句列", bad: e.tok.index }) +
+          `<p class="status err">${e.tok.index + 1} 番目の字句 ${esc(e.tok.text)} の位置で、${esc(e.expected)} が必要と報告する。報告したのは ${esc(by)} である。</p>` +
+          `<div class="report">${esc(L.report(e))}</div>`;
+      }
+    }
+    $("s9-chips").querySelectorAll("button[data-v]").forEach((b) => b.addEventListener("click", () => { input.value = b.dataset.v; render(); }));
+    input.addEventListener("input", render);
+    render();
+  })();
+
+  // ---------------------------------------------------------------- #check
+  if (location.hash === "#check") {
+    const rows = L.CHECKS.map((c) => {
+      let actual, ok;
+      try { actual = c.actual(); ok = JSON.stringify(actual) === JSON.stringify(c.expected); } catch (err) { actual = String(err); ok = false; }
+      return { c, actual, ok };
+    });
+    const n = rows.filter((x) => x.ok).length;
+    $("check-area").innerHTML = `<section id="check"><h2>照合（${n} / ${rows.length} 一致）</h2><div class="table-scroll"><table class="check">` +
+      `<thead><tr><th>結果</th><th>出典</th><th>実際</th><th>期待</th></tr></thead><tbody>` +
+      rows.map((x) => `<tr><td class="${x.ok ? "ok" : "ng"}">${x.ok ? "一致" : "不一致"}</td><td>${esc(x.c.source)}</td><td><code>${esc(JSON.stringify(x.actual))}</code></td><td><code>${esc(JSON.stringify(x.c.expected))}</code></td></tr>`).join("") +
+      `</tbody></table></div></section>`;
+  }
+})();
+</script>
+</body>
+</html>
