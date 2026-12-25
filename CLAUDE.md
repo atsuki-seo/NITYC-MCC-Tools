@@ -1,6 +1,6 @@
-# CLAUDE.md
+# NITYC-MCC-Tools
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+`CLAUDE.md`、`AGENTS.md`、各ツール用の rules / skills は `.rulesync/` から `npx --yes rulesync@55.0.0 generate` で作る。直すときは `.rulesync/` を編集してから生成する。生成物は直接編集しない。
 
 ## プロジェクト概要
 
