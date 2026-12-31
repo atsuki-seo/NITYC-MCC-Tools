@@ -1,7 +1,9 @@
 {
   "$schema": "https://github.com/dyoshikawa/rulesync/releases/download/v55.0.0/config-schema.json",
-  "targets": ["claudecode", "grokbuild"],
-  "features": ["rules", "skills"],
+  "targets": {
+    "claudecode": { "rules": { "includeRoot": false }, "skills": true },
+    "grokbuild": ["rules", "skills"]
+  },
   "outputRoots": ["."],
   "delete": false
 }
